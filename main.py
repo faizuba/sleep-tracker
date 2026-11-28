@@ -131,6 +131,11 @@ class SettingsUpdate(SQLModel):
     goal_score: Optional[int]   = Field(default=None, ge=1, le=100)
 
 
+class PasswordChange(SQLModel):
+    current_password: str
+    new_password: str
+
+
 # ---------------------------------------------------------------------------
 # AUTH HELPER
 # ---------------------------------------------------------------------------
@@ -377,6 +382,36 @@ def update_settings(data: SettingsUpdate, authorization: str = Header(...)):
         session.commit()
         session.refresh(db_user)
         return settings_dict(db_user)
+
+
+# ── CHANGE PASSWORD ───────────────────────────────────────────────────────────
+# Signs out every other session so an old login can't keep using the account.
+@app.post("/api/password")
+def change_password(data: PasswordChange, authorization: str = Header(...)):
+    user = get_current_user(authorization)
+    current_token = authorization.replace("Bearer ", "").strip()
+    if not check_password(data.current_password, user.password_hash):
+        raise HTTPException(status_code=400, detail="Current password is incorrect.")
+    if len(data.new_password) < 8:
+        raise HTTPException(status_code=400, detail="New password must be at least 8 characters.")
+    if len(data.new_password.encode()) > 72:
+        raise HTTPException(status_code=400, detail="New password must be 72 characters or fewer.")
+    if data.new_password == data.current_password:
+        raise HTTPException(status_code=400, detail="New password must be different from the current one.")
+
+    with Session(engine) as session:
+        db_user = session.get(User, user.id)
+        db_user.password_hash = hash_password(data.new_password)
+        session.add(db_user)
+        other_sessions = session.exec(
+            select(UserSession)
+            .where(UserSession.user_id == user.id)
+            .where(UserSession.token != current_token)
+        ).all()
+        for other in other_sessions:
+            session.delete(other)
+        session.commit()
+    return {"message": "Password updated. Other devices have been signed out."}
 
 
 # ── WEEKLY REPORT (called by cron job every Sunday 9AM) ───────────────────────

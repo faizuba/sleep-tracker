@@ -513,6 +513,30 @@
         <span class="settings-status" id="goals-status"></span>
       </div>
     </div>
+
+    <!-- Password -->
+    <form class="settings-section" id="password-form">
+      <h5>Change password</h5>
+      <small>Changing it signs you out on every other device.</small>
+      <div class="settings-grid">
+        <div class="field">
+          <label for="current-password">Current password</label>
+          <input type="password" id="current-password" autocomplete="current-password" required />
+        </div>
+        <div class="field">
+          <label for="new-password">New password</label>
+          <input type="password" id="new-password" autocomplete="new-password" minlength="8" required />
+        </div>
+        <div class="field">
+          <label for="confirm-password">Confirm new password</label>
+          <input type="password" id="confirm-password" autocomplete="new-password" minlength="8" required />
+        </div>
+      </div>
+      <div class="settings-actions">
+        <button type="submit" class="btn-small">Update password</button>
+        <span class="settings-status" id="password-status"></span>
+      </div>
+    </form>
   </div>
 
   <h1 class="page-title">Daily Check-In</h1>
@@ -769,6 +793,35 @@
     statusEl.className = "settings-status ok";
     renderGoals(allLogs);
     renderChart(allLogs);
+  });
+
+  document.getElementById("password-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const statusEl = document.getElementById("password-status");
+    const current  = document.getElementById("current-password").value;
+    const next     = document.getElementById("new-password").value;
+    const confirm  = document.getElementById("confirm-password").value;
+
+    if (next !== confirm) {
+      statusEl.textContent = "New passwords don't match.";
+      statusEl.className = "settings-status err";
+      return;
+    }
+
+    const res = await fetch("/api/password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+      body: JSON.stringify({ current_password: current, new_password: next })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      statusEl.textContent = data.detail || "Couldn't update password.";
+      statusEl.className = "settings-status err";
+      return;
+    }
+    e.target.reset();
+    statusEl.textContent = "✓ " + data.message;
+    statusEl.className = "settings-status ok";
   });
 
   function setGoal(key, valueText, pct, met, note) {
