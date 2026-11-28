@@ -1,3 +1,5 @@
+import csv
+import io
 import os
 import secrets
 from datetime import date, timedelta
@@ -5,7 +7,7 @@ from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Header, Query
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 import bcrypt as _bcrypt
 from sqlmodel import Field, SQLModel, Session, create_engine, select
 import resend
@@ -346,6 +348,41 @@ def get_checkins(authorization: str = Header(...)):
         for log in logs:
             results.append({**log.dict(), "readiness_score": compute_score(log)})
         return results
+
+
+# ── EXPORT CSV ────────────────────────────────────────────────────────────────
+EXPORT_COLUMNS = [
+    "date", "readiness_score", "sleep_hours", "resting_hr", "soreness", "energy",
+    "mood", "cardio_minutes", "alcohol_use", "naps", "notes",
+]
+
+def csv_safe(value):
+    # Stops spreadsheet apps from running text that starts like a formula.
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@"):
+        return "'" + value
+    return value
+
+@app.get("/api/export")
+def export_checkins(authorization: str = Header(...)):
+    user = get_current_user(authorization)
+    with Session(engine) as session:
+        logs = session.exec(
+            select(DailyLog).where(DailyLog.user_id == user.id).order_by(DailyLog.date)
+        ).all()
+
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(EXPORT_COLUMNS)
+    for log in logs:
+        row = {**log.model_dump(), "readiness_score": compute_score(log)}
+        writer.writerow([csv_safe(row[col]) if row[col] is not None else "" for col in EXPORT_COLUMNS])
+
+    filename = f"sleepker-checkins-{date.today().isoformat()}.csv"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # ── STATS ─────────────────────────────────────────────────────────────────────

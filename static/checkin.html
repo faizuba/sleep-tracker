@@ -537,6 +537,16 @@
         <span class="settings-status" id="password-status"></span>
       </div>
     </form>
+
+    <!-- Data export -->
+    <div class="settings-section">
+      <h5>Your data</h5>
+      <small>Download every check-in as a CSV file you can open in Excel or Google Sheets.</small>
+      <div class="settings-actions" style="margin-top:0.75rem">
+        <button type="button" class="btn-small" id="export-btn">Download my data</button>
+        <span class="settings-status" id="export-status"></span>
+      </div>
+    </div>
   </div>
 
   <h1 class="page-title">Daily Check-In</h1>
@@ -821,6 +831,29 @@
     }
     e.target.reset();
     statusEl.textContent = "✓ " + data.message;
+    statusEl.className = "settings-status ok";
+  });
+
+  document.getElementById("export-btn").addEventListener("click", async () => {
+    const statusEl = document.getElementById("export-status");
+    statusEl.textContent = "Preparing…";
+    statusEl.className = "settings-status";
+    const res = await fetch("/api/export", { headers: { "Authorization": "Bearer " + token } });
+    if (!res.ok) {
+      statusEl.textContent = "Couldn't export right now. Try again.";
+      statusEl.className = "settings-status err";
+      return;
+    }
+    const match = (res.headers.get("Content-Disposition") || "").match(/filename="(.+)"/);
+    const url = URL.createObjectURL(await res.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = match ? match[1] : "sleepker-checkins.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    statusEl.textContent = "✓ Downloaded";
     statusEl.className = "settings-status ok";
   });
 
