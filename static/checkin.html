@@ -586,12 +586,32 @@
   const token = localStorage.getItem("token");
   if (!token) { window.location.href = "/"; }
 
+  // Dates are handled in the user's local timezone, not UTC
+  function localISODate(d = new Date()) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function shiftDays(d, n) {
+    const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    copy.setDate(copy.getDate() + n);
+    return copy;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "").replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[c]);
+  }
+
   // Show greeting
   const username = localStorage.getItem("username");
   if (username) document.getElementById("greeting").textContent = "Hi, " + username;
 
   // Set today's date
-  document.getElementById("date").value = new Date().toISOString().slice(0, 10);
+  document.getElementById("date").value = localISODate();
 
   // Logout
   document.getElementById("logout-btn").addEventListener("click", async () => {
@@ -709,15 +729,15 @@
     const last7 = logs.slice(-7);
     const avg7  = last7.length ? Math.round(last7.reduce((s, l) => s + l.readiness_score, 0) / last7.length) : 0;
 
-    // Streak: count consecutive days ending today
+    // Streak: consecutive days ending today, or yesterday if today isn't logged yet
     let streak = 0;
     if (total) {
-      const today = new Date().toISOString().slice(0, 10);
       const dateSet = new Set(logs.map(l => l.date));
-      let d = new Date(today);
-      while (dateSet.has(d.toISOString().slice(0, 10))) {
+      let d = new Date();
+      if (!dateSet.has(localISODate(d))) d = shiftDays(d, -1);
+      while (dateSet.has(localISODate(d))) {
         streak++;
-        d.setDate(d.getDate() - 1);
+        d = shiftDays(d, -1);
       }
     }
 
@@ -740,7 +760,7 @@
         <td>${l.resting_hr} bpm</td>
         <td>${l.energy}/5</td>
         <td>${l.mood}/5</td>
-        <td class="note-cell" title="${(l.notes || "").replace(/"/g, "&quot;")}">${l.notes || ""}</td>
+        <td class="note-cell" title="${escapeHtml(l.notes)}">${escapeHtml(l.notes)}</td>
       `;
       tbody.appendChild(row);
     });
