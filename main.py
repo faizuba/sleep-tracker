@@ -20,7 +20,8 @@ resend.api_key = os.environ.get("RESEND_API_KEY", "")
 # ── CHANGE EMAIL SETTINGS HERE ───────────────────────────────────────────────
 FROM_EMAIL    = "onboarding@resend.dev"   # swap for your verified domain later
 FROM_NAME     = "Sleepker"
-EMAIL_SUBJECT = "Your Weekly Sleep Summary 💤"
+EMAIL_SUBJECT = "Your Sleepker week 💤"
+APP_URL       = os.environ.get("APP_URL", "https://sleep-tracker-cmw0.onrender.com")
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -162,85 +163,103 @@ def compute_score(log: DailyLog) -> float:
     )
 
 
-def build_email_html(username: str, logs: list) -> str:
-    if not logs:
-        return f"""
-        <div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:32px;color:#1e293b">
-          <h2 style="color:#2563eb">Your Weekly Sleep Summary</h2>
-          <p>Hi {username},</p>
-          <p>No check-ins logged this week. Open the app and start tracking — even one entry a day makes a difference.</p>
-          <a href="https://sleep-tracker-cmw0.onrender.com/checkin"
-             style="display:inline-block;margin-top:16px;padding:12px 24px;background:#2563eb;color:#fff;border-radius:8px;text-decoration:none;font-weight:600">
-            Log Today's Check-In
-          </a>
-          <hr style="margin:40px 0;border:none;border-top:1px solid #e2e8f0"/>
-          <p style="color:#94a3b8;font-size:13px">
-            Thank you for using Sleepker. Sleep well and recover strong.<br/>
-            <a href="https://sleep-tracker-cmw0.onrender.com" style="color:#2563eb">sleepker.onrender.com</a>
-            · <a href="https://sleep-tracker-cmw0.onrender.com/checkin" style="color:#64748b">Manage email settings</a>
-          </p>
-        </div>"""
+def goal_row(label: str, value: str, met: bool, gap_text: str) -> str:
+    status_color = "#16a34a" if met else "#b45309"
+    status_text  = "Goal met" if met else gap_text
+    return f"""
+        <tr>
+          <td style="padding:12px 0;border-bottom:1px solid #e2e8f0;color:#64748b;font-size:14px">{label}</td>
+          <td style="padding:12px 0;border-bottom:1px solid #e2e8f0;font-weight:600;text-align:right">{value}</td>
+          <td style="padding:12px 0 12px 16px;border-bottom:1px solid #e2e8f0;font-size:13px;color:{status_color};text-align:right;white-space:nowrap">{status_text}</td>
+        </tr>"""
 
-    scores      = [compute_score(l) for l in logs]
-    avg_score   = round(sum(scores) / len(scores))
-    best_log    = logs[scores.index(max(scores))]
-    worst_log   = logs[scores.index(min(scores))]
-    avg_sleep   = round(sum(l.sleep_hours for l in logs) / len(logs), 1)
-    avg_hr      = round(sum(l.resting_hr  for l in logs) / len(logs))
+
+# ── SIGN-OFF — edit the text below ───────────────────────────────────────────
+DEFAULT_SIGN_OFF = "That's your week. Small habits add up, so keep logging and keep an eye on what moves your score."
+
+def email_footer(sign_off: str = DEFAULT_SIGN_OFF) -> str:
+    return f"""
+      <hr style="margin:40px 0 24px;border:none;border-top:1px solid #e2e8f0"/>
+      <p style="color:#64748b;font-size:13px;line-height:1.7;margin:0">
+        {sign_off}<br/>
+        See you next Sunday.<br/><br/>
+        <a href="{APP_URL}" style="color:#2563eb">{APP_URL.replace("https://", "")}</a>
+        &nbsp;&middot;&nbsp;
+        <a href="{APP_URL}/checkin" style="color:#64748b">Turn off these emails in Settings</a>
+      </p>"""
+
+
+def build_email_html(user: User, logs: list) -> str:
+    wrapper_open  = '<div style="font-family:-apple-system,Segoe UI,sans-serif;max-width:560px;margin:0 auto;padding:32px;color:#1e293b">'
+    wrapper_close = "</div>"
+    button = lambda text: (
+        f'<a href="{APP_URL}/checkin" style="display:inline-block;padding:12px 24px;background:#2563eb;'
+        f'color:#fff;border-radius:8px;text-decoration:none;font-weight:600">{text}</a>'
+    )
+
+    if not logs:
+        return f"""{wrapper_open}
+      <p style="font-size:12px;letter-spacing:0.1em;text-transform:uppercase;color:#2563eb;font-weight:700;margin:0 0 8px">Weekly summary</p>
+      <h2 style="margin:0 0 16px">Quiet week</h2>
+      <p style="line-height:1.6">Hey there, you didn't log any check-ins this week. That's fine. One check-in tomorrow morning
+         is enough to get your chart moving again, and it takes about a minute.</p>
+      <p style="margin-top:24px">{button("Log tomorrow's check-in")}</p>
+      {email_footer("No pressure. Your streak starts over the moment you log again.")}
+    {wrapper_close}"""
+
+    scores    = [compute_score(l) for l in logs]
+    avg_score = round(sum(scores) / len(scores))
+    best_log  = logs[scores.index(max(scores))]
+    worst_log = logs[scores.index(min(scores))]
+    avg_sleep = round(sum(l.sleep_hours for l in logs) / len(logs), 1)
+    avg_hr    = round(sum(l.resting_hr  for l in logs) / len(logs))
+    fmt_day   = lambda d: d.strftime("%a, %b %d").replace(" 0", " ")
 
     # ── WEEKLY EMAIL TEMPLATE ─────────────────────────────────────────────────
-    # To change the design, edit the HTML below.
-    # Variables available: username, avg_score, best_log.date, worst_log.date,
-    #                      avg_sleep, avg_hr, len(logs)
+    # Edit the wording below. Variables: avg_score, avg_sleep, avg_hr,
+    # best_log, worst_log, len(logs), user.goal_sleep / goal_hr / goal_score
     # ─────────────────────────────────────────────────────────────────────────
-    return f"""
-    <div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:32px;color:#1e293b">
-      <h2 style="color:#2563eb;margin-bottom:4px">Your Weekly Sleep Summary</h2>
-      <p style="color:#64748b;margin-top:0">Hi {username}, here's how your week looked.</p>
+    goals_table = (
+        goal_row("Average sleep", f"{avg_sleep} h", avg_sleep >= user.goal_sleep,
+                 f"{round(user.goal_sleep - avg_sleep, 1)} h under your {user.goal_sleep} h goal")
+        + goal_row("Average resting HR", f"{avg_hr} bpm", avg_hr <= user.goal_hr,
+                   f"{avg_hr - user.goal_hr} bpm above your {user.goal_hr} bpm goal")
+        + goal_row("Average readiness", f"{avg_score}", avg_score >= user.goal_score,
+                   f"{user.goal_score - avg_score} under your goal of {user.goal_score}")
+    )
 
-      <div style="background:#f4f9fd;border:1px solid #d6e8f5;border-radius:12px;padding:24px;margin:24px 0">
-        <div style="font-size:48px;font-weight:800;color:#2563eb;text-align:center">{avg_score}</div>
-        <div style="text-align:center;color:#64748b;font-size:14px">Average Readiness Score (out of 100)</div>
+    return f"""{wrapper_open}
+      <p style="font-size:12px;letter-spacing:0.1em;text-transform:uppercase;color:#2563eb;font-weight:700;margin:0 0 8px">Weekly summary</p>
+      <h2 style="margin:0 0 8px">Here's how your week went</h2>
+      <p style="color:#64748b;margin:0">You checked in {len(logs)} of the last 7 days.</p>
+
+      <div style="background:#f4f9fd;border:1px solid #d6e8f5;border-radius:12px;padding:24px;margin:24px 0;text-align:center">
+        <div style="font-size:48px;font-weight:800;color:#2563eb;line-height:1">{avg_score}</div>
+        <div style="color:#64748b;font-size:14px;margin-top:6px">Average readiness score (out of 100)</div>
       </div>
 
-      <table style="width:100%;border-collapse:collapse;margin-bottom:24px">
+      <p style="font-weight:600;margin:0 0 4px">Your goals</p>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:24px">{goals_table}
+      </table>
+
+      <table style="width:100%;border-collapse:collapse;margin-bottom:28px">
         <tr>
-          <td style="padding:12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-size:14px">Check-ins logged</td>
-          <td style="padding:12px;border-bottom:1px solid #e2e8f0;font-weight:600;text-align:right">{len(logs)} / 7 days</td>
-        </tr>
-        <tr>
-          <td style="padding:12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-size:14px">Average sleep</td>
-          <td style="padding:12px;border-bottom:1px solid #e2e8f0;font-weight:600;text-align:right">{avg_sleep} hrs</td>
-        </tr>
-        <tr>
-          <td style="padding:12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-size:14px">Average resting HR</td>
-          <td style="padding:12px;border-bottom:1px solid #e2e8f0;font-weight:600;text-align:right">{avg_hr} bpm</td>
-        </tr>
-        <tr>
-          <td style="padding:12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-size:14px">Best day</td>
-          <td style="padding:12px;border-bottom:1px solid #e2e8f0;font-weight:600;color:#16a34a;text-align:right">{best_log.date}</td>
-        </tr>
-        <tr>
-          <td style="padding:12px;color:#64748b;font-size:14px">Toughest day</td>
-          <td style="padding:12px;font-weight:600;color:#dc2626;text-align:right">{worst_log.date}</td>
+          <td style="padding:14px;background:#f0fdf4;border-radius:8px 0 0 8px;width:50%">
+            <div style="font-size:12px;color:#166534;text-transform:uppercase;letter-spacing:0.06em">Best day</div>
+            <div style="font-weight:700;margin-top:2px">{fmt_day(best_log.date)}</div>
+            <div style="font-size:13px;color:#64748b">Score {round(max(scores))}, {best_log.sleep_hours} h sleep</div>
+          </td>
+          <td style="padding:14px;background:#fef2f2;border-radius:0 8px 8px 0;width:50%">
+            <div style="font-size:12px;color:#991b1b;text-transform:uppercase;letter-spacing:0.06em">Toughest day</div>
+            <div style="font-weight:700;margin-top:2px">{fmt_day(worst_log.date)}</div>
+            <div style="font-size:13px;color:#64748b">Score {round(min(scores))}, {worst_log.sleep_hours} h sleep</div>
+          </td>
         </tr>
       </table>
 
-      <a href="https://sleep-tracker-cmw0.onrender.com/checkin"
-         style="display:inline-block;padding:12px 24px;background:#2563eb;color:#fff;border-radius:8px;text-decoration:none;font-weight:600">
-        Log This Week →
-      </a>
-
-      <hr style="margin:40px 0;border:none;border-top:1px solid #e2e8f0"/>
-
-      <!-- ── THANK YOU MESSAGE — edit the text below ── -->
-      <p style="color:#64748b;font-size:13px;line-height:1.6">
-        Thank you for using Sleepker. Every check-in is a step toward understanding your body better.
-        Sleep well, recover strong, and keep showing up. 💙<br/><br/>
-        <a href="https://sleep-tracker-cmw0.onrender.com" style="color:#2563eb">sleepker.onrender.com</a>
-        · <a href="https://sleep-tracker-cmw0.onrender.com/checkin" style="color:#64748b">Manage email settings</a>
-      </p>
-    </div>"""
+      {button("Open Sleepker &rarr;")}
+      {email_footer()}
+    {wrapper_close}"""
 
 
 # ---------------------------------------------------------------------------
@@ -387,7 +406,7 @@ def send_weekly_report(secret: str = Query(...)):
                     "from":    f"{FROM_NAME} <{FROM_EMAIL}>",
                     "to":      [user.username],
                     "subject": EMAIL_SUBJECT,
-                    "html":    build_email_html(user.username, list(logs)),
+                    "html":    build_email_html(user, list(logs)),
                 })
                 sent += 1
             except Exception as e:
