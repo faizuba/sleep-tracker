@@ -45,6 +45,10 @@ class User(SQLModel, table=True):
     # ── SETTINGS ─────────────────────────────────────────────────────────────
     email_notifications: bool = Field(default=True)
     # Set to False if the user turns off weekly emails in their settings.
+    # ── PERSONAL GOALS ───────────────────────────────────────────────────────
+    goal_sleep: float = Field(default=8.0)   # hours per night
+    goal_hr:    int   = Field(default=60)    # resting HR, lower is better
+    goal_score: int   = Field(default=75)    # readiness score out of 100
 
 
 class UserSession(SQLModel, table=True):
@@ -76,20 +80,23 @@ class DailyLog(SQLModel, table=True):
 engine = create_engine("sqlite:///recovery.db")
 SQLModel.metadata.create_all(engine)
 
-# Migration: add email_notifications column to existing databases that
-# were created before this field existed.
+# Migrations: add columns to databases created before these fields existed.
+# Each one fails harmlessly if the column is already there.
 from sqlalchemy import text
+MIGRATIONS = [
+    "ALTER TABLE user ADD COLUMN email_notifications BOOLEAN DEFAULT 1",
+    "ALTER TABLE dailylog ADD COLUMN notes TEXT",
+    "ALTER TABLE user ADD COLUMN goal_sleep FLOAT DEFAULT 8.0",
+    "ALTER TABLE user ADD COLUMN goal_hr INTEGER DEFAULT 60",
+    "ALTER TABLE user ADD COLUMN goal_score INTEGER DEFAULT 75",
+]
 with Session(engine) as _s:
-    try:
-        _s.exec(text("ALTER TABLE user ADD COLUMN email_notifications BOOLEAN DEFAULT 1"))
-        _s.commit()
-    except Exception:
-        pass
-    try:
-        _s.exec(text("ALTER TABLE dailylog ADD COLUMN notes TEXT"))
-        _s.commit()
-    except Exception:
-        pass  # column already exists — safe to ignore
+    for statement in MIGRATIONS:
+        try:
+            _s.exec(text(statement))
+            _s.commit()
+        except Exception:
+            _s.rollback()
 
 
 # ---------------------------------------------------------------------------
@@ -116,7 +123,11 @@ class CheckInCreate(SQLModel):
 
 
 class SettingsUpdate(SQLModel):
-    email_notifications: bool
+    # Every field is optional so the page can update one setting at a time.
+    email_notifications: Optional[bool] = None
+    goal_sleep: Optional[float] = Field(default=None, ge=3, le=12)
+    goal_hr:    Optional[int]   = Field(default=None, ge=30, le=120)
+    goal_score: Optional[int]   = Field(default=None, ge=1, le=100)
 
 
 # ---------------------------------------------------------------------------
@@ -322,19 +333,31 @@ def get_stats():
 
 
 # ── SETTINGS ──────────────────────────────────────────────────────────────────
+def settings_dict(user: User) -> dict:
+    return {
+        "email_notifications": user.email_notifications,
+        "goal_sleep": user.goal_sleep,
+        "goal_hr":    user.goal_hr,
+        "goal_score": user.goal_score,
+    }
+
 @app.get("/api/settings")
 def get_settings(authorization: str = Header(...)):
     user = get_current_user(authorization)
-    return {"email_notifications": user.email_notifications}
+    return settings_dict(user)
 
 @app.put("/api/settings")
 def update_settings(data: SettingsUpdate, authorization: str = Header(...)):
     user = get_current_user(authorization)
     with Session(engine) as session:
         db_user = session.get(User, user.id)
-        db_user.email_notifications = data.email_notifications
+        for key, value in data.model_dump(exclude_unset=True).items():
+            if value is not None:
+                setattr(db_user, key, value)
+        session.add(db_user)
         session.commit()
-    return {"email_notifications": data.email_notifications}
+        session.refresh(db_user)
+        return settings_dict(db_user)
 
 
 # ── WEEKLY REPORT (called by cron job every Sunday 9AM) ───────────────────────

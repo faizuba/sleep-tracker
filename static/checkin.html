@@ -325,6 +325,65 @@
       letter-spacing: 0.06em;
     }
 
+    /* ── Settings sections ── */
+    .settings-section {
+      border-top: 1px solid var(--border);
+      margin-top: 1rem;
+      padding-top: 1rem;
+    }
+    .settings-section h5 { font-size: 0.9rem; font-weight: 600; color: var(--text); }
+    .settings-section > small { color: var(--muted); font-size: 0.8rem; }
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.75rem;
+      margin: 0.75rem 0;
+    }
+    .settings-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+    .btn-small {
+      padding: 0.45rem 1rem;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-small:hover { background: var(--primary-d); }
+    .settings-status { font-size: 0.82rem; color: var(--muted); }
+    .settings-status.ok  { color: var(--green); }
+    .settings-status.err { color: var(--red); }
+
+    /* ── Goals ── */
+    .goals-card { margin-bottom: 1.5rem; }
+    .goals-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.5rem;
+    }
+    .goal-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.5rem;
+      font-size: 0.85rem;
+    }
+    .goal-name { font-weight: 600; color: var(--text); }
+    .goal-value { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .goal-bar {
+      height: 8px;
+      background: var(--soft);
+      border: 1px solid var(--border);
+      border-radius: 99px;
+      overflow: hidden;
+      margin: 0.45rem 0 0.35rem;
+    }
+    .goal-fill { height: 100%; width: 0; background: var(--primary); border-radius: 99px; transition: width 0.4s ease; }
+    .goal-fill.met { background: var(--green); }
+    .goal-note { font-size: 0.78rem; color: var(--muted); }
+
     /* ── Notes ── */
     textarea {
       width: 100%;
@@ -397,6 +456,7 @@
       .app-grid  { grid-template-columns: 1fr; }
       .form-grid { grid-template-columns: 1fr; }
       .stats-row { grid-template-columns: repeat(2, 1fr); }
+      .goals-grid, .settings-grid { grid-template-columns: 1fr; }
       .history-table th:nth-child(n+5),
       .history-table td:nth-child(n+5) { display: none; }
     }
@@ -429,6 +489,30 @@
         <span class="toggle-slider"></span>
       </label>
     </div>
+
+    <!-- Goals -->
+    <div class="settings-section">
+      <h5>Personal goals</h5>
+      <small>Your 7-day averages are measured against these.</small>
+      <div class="settings-grid">
+        <div class="field">
+          <label for="goal-sleep-input">Sleep (hours)</label>
+          <input type="number" id="goal-sleep-input" min="3" max="12" step="0.5" />
+        </div>
+        <div class="field">
+          <label for="goal-hr-input">Resting HR (bpm)</label>
+          <input type="number" id="goal-hr-input" min="30" max="120" />
+        </div>
+        <div class="field">
+          <label for="goal-score-input">Readiness score</label>
+          <input type="number" id="goal-score-input" min="1" max="100" />
+        </div>
+      </div>
+      <div class="settings-actions">
+        <button type="button" class="btn-small" id="save-goals-btn">Save goals</button>
+        <span class="settings-status" id="goals-status"></span>
+      </div>
+    </div>
   </div>
 
   <h1 class="page-title">Daily Check-In</h1>
@@ -451,6 +535,28 @@
     <div class="stat-card">
       <div class="stat-value" id="stat-total">—</div>
       <div class="stat-label">📅 Total Check-Ins</div>
+    </div>
+  </div>
+
+  <!-- Goals progress (7-day averages vs your goals) -->
+  <div class="card goals-card">
+    <p class="card-label">Goals · last 7 check-ins</p>
+    <div class="goals-grid">
+      <div>
+        <div class="goal-top"><span class="goal-name">Sleep</span><span class="goal-value" id="goal-sleep-value">—</span></div>
+        <div class="goal-bar"><div class="goal-fill" id="goal-sleep-fill"></div></div>
+        <div class="goal-note" id="goal-sleep-note"></div>
+      </div>
+      <div>
+        <div class="goal-top"><span class="goal-name">Resting HR</span><span class="goal-value" id="goal-hr-value">—</span></div>
+        <div class="goal-bar"><div class="goal-fill" id="goal-hr-fill"></div></div>
+        <div class="goal-note" id="goal-hr-note"></div>
+      </div>
+      <div>
+        <div class="goal-top"><span class="goal-name">Readiness</span><span class="goal-value" id="goal-score-value">—</span></div>
+        <div class="goal-bar"><div class="goal-fill" id="goal-score-fill"></div></div>
+        <div class="goal-note" id="goal-score-note"></div>
+      </div>
     </div>
   </div>
 
@@ -625,12 +731,72 @@
     document.getElementById("settings-panel").classList.toggle("open");
   });
 
-  // Load current email notification setting
-  fetch("/api/settings", { headers: { "Authorization": "Bearer " + token } })
-    .then(r => r.json())
-    .then(data => {
-      document.getElementById("email-toggle").checked = data.email_notifications;
+  // ── Settings + goals ──
+  let goals   = { sleep: 8, hr: 60, score: 75 };
+  let allLogs = [];
+
+  function applySettings(data) {
+    document.getElementById("email-toggle").checked = data.email_notifications;
+    goals = { sleep: data.goal_sleep, hr: data.goal_hr, score: data.goal_score };
+    document.getElementById("goal-sleep-input").value = goals.sleep;
+    document.getElementById("goal-hr-input").value    = goals.hr;
+    document.getElementById("goal-score-input").value = goals.score;
+  }
+
+  async function loadSettings() {
+    const res = await fetch("/api/settings", { headers: { "Authorization": "Bearer " + token } });
+    if (res.ok) applySettings(await res.json());
+  }
+
+  document.getElementById("save-goals-btn").addEventListener("click", async () => {
+    const statusEl = document.getElementById("goals-status");
+    const res = await fetch("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+      body: JSON.stringify({
+        goal_sleep: parseFloat(document.getElementById("goal-sleep-input").value),
+        goal_hr:    parseInt(document.getElementById("goal-hr-input").value),
+        goal_score: parseInt(document.getElementById("goal-score-input").value)
+      })
     });
+    if (!res.ok) {
+      statusEl.textContent = "Goals must be: sleep 3–12 h, HR 30–120 bpm, score 1–100.";
+      statusEl.className = "settings-status err";
+      return;
+    }
+    applySettings(await res.json());
+    statusEl.textContent = "✓ Goals saved";
+    statusEl.className = "settings-status ok";
+    renderGoals(allLogs);
+    renderChart(allLogs);
+  });
+
+  function setGoal(key, valueText, pct, met, note) {
+    document.getElementById(`goal-${key}-value`).textContent = valueText;
+    const fill = document.getElementById(`goal-${key}-fill`);
+    fill.style.width = Math.round(Math.max(0, Math.min(pct, 1)) * 100) + "%";
+    fill.classList.toggle("met", met);
+    document.getElementById(`goal-${key}-note`).textContent = note;
+  }
+
+  function renderGoals(logs) {
+    const last7 = logs.slice(-7);
+    if (!last7.length) {
+      ["sleep", "hr", "score"].forEach(k => setGoal(k, "—", 0, false, "Log a check-in to see progress."));
+      return;
+    }
+    const avg = f => last7.reduce((s, l) => s + f(l), 0) / last7.length;
+    const sleep = avg(l => l.sleep_hours);
+    const hr    = avg(l => l.resting_hr);
+    const score = avg(l => l.readiness_score);
+
+    setGoal("sleep", `${sleep.toFixed(1)} / ${goals.sleep} h`, sleep / goals.sleep, sleep >= goals.sleep,
+      sleep >= goals.sleep ? "Goal met" : `${(goals.sleep - sleep).toFixed(1)} h short per night`);
+    setGoal("hr", `${Math.round(hr)} bpm · goal ≤ ${goals.hr}`, hr <= goals.hr ? 1 : goals.hr / hr, hr <= goals.hr,
+      hr <= goals.hr ? "Goal met" : `${Math.round(hr - goals.hr)} bpm above goal`);
+    setGoal("score", `${Math.round(score)} / ${goals.score}`, score / goals.score, score >= goals.score,
+      score >= goals.score ? "Goal met" : `${Math.round(goals.score - score)} points to go`);
+  }
 
   // Save setting when toggled
   document.getElementById("email-toggle").addEventListener("change", async (e) => {
@@ -698,6 +864,14 @@
         pointRadius: 5,
         tension: 0.35,
         fill: true
+      }, {
+        label: "Goal",
+        data: [],
+        borderColor: "#94a3b8",
+        borderDash: [6, 4],
+        borderWidth: 1.5,
+        pointRadius: 0,
+        fill: false
       }]
     },
     options: {
@@ -711,17 +885,23 @@
     }
   });
 
+  function renderChart(logs) {
+    const last10 = logs.slice(-10);
+    chart.data.labels           = last10.map(l => l.date);
+    chart.data.datasets[0].data = last10.map(l => l.readiness_score);
+    chart.data.datasets[1].data = last10.map(() => goals.score);
+    chart.update();
+  }
+
   async function loadData() {
     const res = await fetch("/api/checkins", { headers: { "Authorization": "Bearer " + token } });
     if (res.status === 401) { localStorage.clear(); window.location.href = "/"; return; }
     const logs = await res.json();
     logs.sort((a, b) => a.date.localeCompare(b.date));
 
-    // Chart (last 10)
-    const last10 = logs.slice(-10);
-    chart.data.labels           = last10.map(l => l.date);
-    chart.data.datasets[0].data = last10.map(l => l.readiness_score);
-    chart.update();
+    allLogs = logs;
+    renderChart(logs);
+    renderGoals(logs);
 
     // Stats
     const total = logs.length;
@@ -766,7 +946,7 @@
     });
   }
 
-  loadData();
+  loadSettings().finally(loadData);
 
   // History toggle
   document.getElementById("history-toggle").addEventListener("click", () => {
