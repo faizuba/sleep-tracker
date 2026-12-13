@@ -384,6 +384,31 @@
     .goal-fill.met { background: var(--green); }
     .goal-note { font-size: 0.78rem; color: var(--muted); }
 
+    /* ── Insights ── */
+    .insights-card { margin-bottom: 1.5rem; }
+    .insight-list { list-style: none; display: grid; gap: 0.85rem; }
+    .insight {
+      display: grid;
+      grid-template-columns: 3.5rem 1fr;
+      gap: 0.85rem;
+      align-items: start;
+    }
+    .insight-diff {
+      text-align: center;
+      padding: 0.15rem 0;
+      border-radius: 99px;
+      font-weight: 700;
+      font-size: 0.8rem;
+      background: #eff6ff;
+      color: var(--primary);
+      font-variant-numeric: tabular-nums;
+    }
+    .insight.pending .insight-diff { background: var(--soft); color: var(--muted); }
+    .insight-title { font-size: 0.85rem; font-weight: 600; color: var(--text); }
+    .insight-text  { font-size: 0.85rem; color: var(--muted); }
+    .insight.pending .insight-text { font-style: italic; }
+    .insights-foot { font-size: 0.75rem; color: var(--muted); margin-top: 1rem; }
+
     /* ── Notes ── */
     textarea {
       width: 100%;
@@ -592,6 +617,15 @@
         <div class="goal-note" id="goal-score-note"></div>
       </div>
     </div>
+  </div>
+
+  <!-- Insights (patterns from your own history, built in insights.py) -->
+  <div class="card insights-card">
+    <p class="card-label">Insights · your patterns</p>
+    <ul class="insight-list" id="insight-list">
+      <li class="insight-text">Loading…</li>
+    </ul>
+    <p class="insights-foot">The badge is the readiness gap between the two groups. These are patterns in your data, not proof of cause.</p>
   </div>
 
   <div class="app-grid">
@@ -803,6 +837,7 @@
     statusEl.className = "settings-status ok";
     renderGoals(allLogs);
     renderChart(allLogs);
+    loadInsights();  // the sleep insight uses your sleep goal as its line
   });
 
   document.getElementById("password-form").addEventListener("submit", async (e) => {
@@ -882,6 +917,32 @@
       hr <= goals.hr ? "Goal met" : `${Math.round(hr - goals.hr)} bpm above goal`);
     setGoal("score", `${Math.round(score)} / ${goals.score}`, score / goals.score, score >= goals.score,
       score >= goals.score ? "Goal met" : `${Math.round(goals.score - score)} points to go`);
+  }
+
+  // ── Insights ──
+  async function loadInsights() {
+    const list = document.getElementById("insight-list");
+    const res  = await fetch("/api/insights", { headers: { "Authorization": "Bearer " + token } });
+    if (!res.ok) {
+      list.innerHTML = '<li class="insight-text">Couldn\'t load insights right now.</li>';
+      return;
+    }
+    const insights = await res.json();
+    list.innerHTML = "";
+    insights.forEach(i => {
+      // Badge: the gap in readiness points, or a dash until there's enough data
+      const d    = i.difference;
+      const diff = !i.ready ? "—" : d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "±0";
+      const li   = document.createElement("li");
+      li.className = i.ready ? "insight" : "insight pending";
+      li.innerHTML = `
+        <span class="insight-diff">${diff}</span>
+        <div>
+          <div class="insight-title">${escapeHtml(i.title)}</div>
+          <div class="insight-text">${escapeHtml(i.text)}</div>
+        </div>`;
+      list.appendChild(li);
+    });
   }
 
   // Save setting when toggled
@@ -988,6 +1049,7 @@
     allLogs = logs;
     renderChart(logs);
     renderGoals(logs);
+    loadInsights();
 
     // Stats
     const total = logs.length;

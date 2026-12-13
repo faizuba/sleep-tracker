@@ -18,6 +18,16 @@ Leveraged Knowledge in
 - **HTML / CSS / JavaScript** — frontend
 - **Chart.js** — 10-day readiness chart
 
+## Tests
+
+The insights logic (`insights.py`) has unit tests that need nothing beyond Python. From the project folder:
+
+```
+python -m unittest discover tests
+```
+
+To pick which insights show on the dashboard, edit `SHOWN_INSIGHTS` near the top of `insights.py`.
+
 ## DevOps
 
 - **Git** — version control
