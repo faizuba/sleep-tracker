@@ -12,6 +12,8 @@ import bcrypt as _bcrypt
 from sqlmodel import Field, SQLModel, Session, create_engine, select
 import resend
 
+from insights import build_insights
+
 
 # ---------------------------------------------------------------------------
 # EMAIL SETUP
@@ -348,6 +350,17 @@ def get_checkins(authorization: str = Header(...)):
         for log in logs:
             results.append({**log.dict(), "readiness_score": compute_score(log)})
         return results
+
+
+# ── INSIGHTS ──────────────────────────────────────────────────────────────────
+# Patterns from your own history. The logic lives in insights.py.
+@app.get("/api/insights")
+def get_insights(authorization: str = Header(...)):
+    user = get_current_user(authorization)
+    with Session(engine) as session:
+        logs = session.exec(select(DailyLog).where(DailyLog.user_id == user.id)).all()
+        rows = [{**log.model_dump(), "readiness_score": compute_score(log)} for log in logs]
+    return build_insights(rows, goal_sleep=user.goal_sleep)
 
 
 # ── EXPORT CSV ────────────────────────────────────────────────────────────────
