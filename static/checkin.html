@@ -4,6 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sleepker — Check In</title>
+  <script>
+    // Apply a saved dark/light choice before the page paints, so it doesn't flash light first.
+    // No saved choice means "follow the device" (see the prefers-color-scheme block below).
+    try {
+      const saved = localStorage.getItem("sleepker-theme");
+      if (saved === "dark" || saved === "light") document.documentElement.dataset.theme = saved;
+    } catch (e) { /* storage blocked: follow the device */ }
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -20,6 +28,50 @@
       --green:     #16a34a;
       --red:       #dc2626;
       --radius:    12px;
+      /* tints used by badges, pills and highlights */
+      --nav-bg:    rgba(255,255,255,0.92);
+      --track:     #cbd5e1;   /* toggle switch when off */
+      --focus-bg:  #ffffff;   /* input background while typing */
+      --accent-bg: #eff6ff;
+      --ok-bg:     #dcfce7;  --ok-fg:   #166534;
+      --bad-bg:    #fee2e2;  --bad-fg:  #991b1b;
+      --warn-bg:   #fef3c7;  --warn-fg: #92400e;
+      --mid-bg:    #fef9c3;  --mid-fg:  #854d0e;
+      --grid:      #e2e8f0;  /* chart grid lines */
+      --goal-line: #94a3b8;  /* chart goal line */
+      color-scheme: light;
+    }
+
+    /* ── Dark mode ──
+       Same names, darker values. Used when the device is set to dark and the user
+       hasn't picked light in Settings, or whenever they picked dark. */
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0f172a; --white: #1e293b; --soft: #162133; --border: #334155;
+        --primary: #3b82f6; --primary-d: #2563eb; --text: #e2e8f0; --muted: #94a3b8;
+        --green: #4ade80; --red: #f87171;
+        --nav-bg: rgba(15,23,42,0.92); --track: #475569; --focus-bg: #0f172a;
+        --accent-bg: rgba(59,130,246,0.16);
+        --ok-bg: rgba(74,222,128,0.14);  --ok-fg: #86efac;
+        --bad-bg: rgba(248,113,113,0.14); --bad-fg: #fca5a5;
+        --warn-bg: rgba(251,191,36,0.14); --warn-fg: #fcd34d;
+        --mid-bg: rgba(250,204,21,0.14);  --mid-fg: #fde68a;
+        --grid: #334155; --goal-line: #64748b;
+        color-scheme: dark;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #0f172a; --white: #1e293b; --soft: #162133; --border: #334155;
+      --primary: #3b82f6; --primary-d: #2563eb; --text: #e2e8f0; --muted: #94a3b8;
+      --green: #4ade80; --red: #f87171;
+      --nav-bg: rgba(15,23,42,0.92); --track: #475569; --focus-bg: #0f172a;
+      --accent-bg: rgba(59,130,246,0.16);
+      --ok-bg: rgba(74,222,128,0.14);  --ok-fg: #86efac;
+      --bad-bg: rgba(248,113,113,0.14); --bad-fg: #fca5a5;
+      --warn-bg: rgba(251,191,36,0.14); --warn-fg: #fcd34d;
+      --mid-bg: rgba(250,204,21,0.14);  --mid-fg: #fde68a;
+      --grid: #334155; --goal-line: #64748b;
+      color-scheme: dark;
     }
 
     body {
@@ -33,7 +85,7 @@
 
     /* ── Nav ── */
     nav {
-      background: rgba(255,255,255,0.92);
+      background: var(--nav-bg);
       backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
       padding: 1rem 0;
@@ -117,7 +169,7 @@
     .toggle input { opacity: 0; width: 0; height: 0; }
     .toggle-slider {
       position: absolute; inset: 0;
-      background: #cbd5e1; border-radius: 99px; cursor: pointer; transition: 0.2s;
+      background: var(--track); border-radius: 99px; cursor: pointer; transition: 0.2s;
     }
     .toggle-slider:before {
       content: ""; position: absolute;
@@ -194,7 +246,7 @@
     .field input:focus {
       outline: none;
       border-color: var(--primary);
-      background: #fff;
+      background: var(--focus-bg);
     }
 
     .rating-group, .habit-group {
@@ -222,14 +274,14 @@
     }
 
     .habit-group button.selected[data-value="false"] {
-      background: #dcfce7;
+      background: var(--ok-bg);
       border-color: var(--green);
       color: var(--green);
       font-weight: 600;
     }
 
     .habit-group button.selected[data-value="true"] {
-      background: #fee2e2;
+      background: var(--bad-bg);
       border-color: var(--red);
       color: var(--red);
       font-weight: 600;
@@ -257,14 +309,14 @@
 
     .badge {
       font-size: 0.72rem;
-      background: #fef3c7;
-      color: #92400e;
+      background: var(--warn-bg);
+      color: var(--warn-fg);
       padding: 0.15rem 0.5rem;
       border-radius: 99px;
       margin-left: 0.5rem;
     }
 
-    .badge.done { background: #dcfce7; color: #166534; }
+    .badge.done { background: var(--ok-bg); color: var(--ok-fg); }
 
     #habits-panel { display: none; padding-top: 0.75rem; }
     #habits-panel.open { display: block; }
@@ -399,7 +451,7 @@
       border-radius: 99px;
       font-weight: 700;
       font-size: 0.8rem;
-      background: #eff6ff;
+      background: var(--accent-bg);
       color: var(--primary);
       font-variant-numeric: tabular-nums;
     }
@@ -423,7 +475,7 @@
       font-family: inherit;
       transition: border-color 0.15s;
     }
-    textarea:focus { outline: none; border-color: var(--primary); background: #fff; }
+    textarea:focus { outline: none; border-color: var(--primary); background: var(--focus-bg); }
 
     /* ── History ── */
     .history-toggle {
@@ -472,9 +524,9 @@
       font-weight: 700;
       font-size: 0.8rem;
     }
-    .score-pill.high { background: #dcfce7; color: #166534; }
-    .score-pill.mid  { background: #fef9c3; color: #854d0e; }
-    .score-pill.low  { background: #fee2e2; color: #991b1b; }
+    .score-pill.high { background: var(--ok-bg);  color: var(--ok-fg); }
+    .score-pill.mid  { background: var(--mid-bg); color: var(--mid-fg); }
+    .score-pill.low  { background: var(--bad-bg); color: var(--bad-fg); }
     .note-cell { color: var(--muted); font-style: italic; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     @media (max-width: 768px) {
@@ -511,6 +563,17 @@
       </div>
       <label class="toggle">
         <input type="checkbox" id="email-toggle" checked />
+        <span class="toggle-slider"></span>
+      </label>
+    </div>
+
+    <div class="setting-row settings-section">
+      <div>
+        <p>Dark mode</p>
+        <small>Saved on this device. Until you choose, it follows your device's setting.</small>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="theme-toggle" aria-label="Dark mode" />
         <span class="toggle-slider"></span>
       </label>
     </div>
@@ -758,6 +821,12 @@
 
 <script>
   const token = localStorage.getItem("token");
+
+  // Forget the login but keep device preferences like the theme.
+  function signOutLocally() {
+    localStorage.removeItem("token");
+    localStorage.removeItem("username");
+  }
   if (!token) { window.location.href = "/"; }
 
   // Dates are handled in the user's local timezone, not UTC
@@ -790,7 +859,7 @@
   // Logout
   document.getElementById("logout-btn").addEventListener("click", async () => {
     await fetch("/api/logout", { method: "POST", headers: { "Authorization": "Bearer " + token } });
-    localStorage.clear();
+    signOutLocally();
     window.location.href = "/";
   });
 
@@ -1025,11 +1094,51 @@
       responsive: true,
       maintainAspectRatio: false,
       scales: {
-        y: { min: 0, max: 100, ticks: { color: "#64748b" }, grid: { color: "#e2e8f0" } },
-        x: {                   ticks: { color: "#64748b" }, grid: { color: "#e2e8f0" } }
+        y: { min: 0, max: 100, ticks: {}, grid: {} },
+        x: {                   ticks: {}, grid: {} }
       },
       plugins: { legend: { display: false } }
     }
+  });
+
+  // Chart.js draws on a canvas, so it can't read CSS variables by itself:
+  // copy the current theme's colours in whenever the theme changes.
+  function themeChart() {
+    const css  = getComputedStyle(document.documentElement);
+    const v    = name => css.getPropertyValue(name).trim();
+    const line = v("--primary");
+    const [score, goal] = chart.data.datasets;
+    score.borderColor = line;
+    score.pointBackgroundColor = line;
+    score.backgroundColor = line + "14";   // same colour at about 8% opacity
+    goal.borderColor = v("--goal-line");
+    for (const axis of [chart.options.scales.x, chart.options.scales.y]) {
+      axis.ticks.color = v("--muted");
+      axis.grid.color  = v("--grid");
+    }
+    chart.update();
+  }
+  themeChart();
+
+  // ── Dark mode ──
+  const themeToggle = document.getElementById("theme-toggle");
+  const deviceDark  = window.matchMedia("(prefers-color-scheme: dark)");
+  function isDark() {
+    const chosen = document.documentElement.dataset.theme;
+    return chosen ? chosen === "dark" : deviceDark.matches;
+  }
+  themeToggle.checked = isDark();
+  themeToggle.addEventListener("change", () => {
+    const theme = themeToggle.checked ? "dark" : "light";
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("sleepker-theme", theme); } catch (e) { /* private mode: lasts this visit */ }
+    themeChart();
+  });
+  // Until the user picks, follow the device if it switches (e.g. automatic at sunset).
+  deviceDark.addEventListener("change", () => {
+    if (document.documentElement.dataset.theme) return;
+    themeToggle.checked = isDark();
+    themeChart();
   });
 
   function renderChart(logs) {
@@ -1042,7 +1151,7 @@
 
   async function loadData() {
     const res = await fetch("/api/checkins", { headers: { "Authorization": "Bearer " + token } });
-    if (res.status === 401) { localStorage.clear(); window.location.href = "/"; return; }
+    if (res.status === 401) { signOutLocally(); window.location.href = "/"; return; }
     const logs = await res.json();
     logs.sort((a, b) => a.date.localeCompare(b.date));
 
@@ -1144,7 +1253,7 @@
     });
 
     if (!res.ok) {
-      if (res.status === 401) { localStorage.clear(); window.location.href = "/"; return; }
+      if (res.status === 401) { signOutLocally(); window.location.href = "/"; return; }
       const err = await res.json();
       statusEl.textContent = "Error: " + (err.detail || "Could not save.");
       statusEl.className = "err";
