@@ -1,0 +1,78 @@
+/* ── COLORS FOR THE WHOLE APP ────────────────────────────────────────────────
+   Both pages load this file. Light mode is the first block, dark mode the second.
+   Use var(--name) in the pages instead of writing a color directly, or that
+   color won't change in dark mode. tests/test_theme.py checks that both blocks
+   have the same names and that dark text is readable.
+   theme.js puts data-theme="dark" on <html> to switch.
+   ──────────────────────────────────────────────────────────────────────────── */
+:root {
+  color-scheme: light;
+  --bg:          #eef6fb;
+  --white:       #ffffff;   /* cards (dark in dark mode, despite the name) */
+  --soft:        #f4f9fd;   /* inputs and quiet panels */
+  --border:      #d6e8f5;
+  --primary:     #2563eb;
+  --primary-d:   #1d4ed8;   /* primary, when hovered */
+  --on-primary:  #ffffff;   /* text on a primary button */
+  --text:        #1e293b;
+  --muted:       #64748b;
+  --green:       #16a34a;
+  --red:         #dc2626;
+
+  --nav-bg:      rgba(255,255,255,0.92);
+  --footer-bg:   #1e293b;
+  --hero-tint:   #e0f0ff;
+  --tint:        #eff6ff;   /* pale blue highlights, from light to strong */
+  --tint-2:      #dbeafe;
+  --tint-3:      #bfdbfe;
+  --track:       #cbd5e1;   /* a switch that's off */
+
+  --good-bg:     #dcfce7;
+  --good-text:   #166534;
+  --warn-bg:     #fef3c7;
+  --warn-text:   #92400e;
+  --mid-bg:      #fef9c3;
+  --mid-text:    #854d0e;
+  --bad-bg:      #fee2e2;
+  --bad-text:    #991b1b;
+
+  --chart-fill:  rgba(37,99,235,0.08);
+  --chart-grid:  #e2e8f0;
+  --chart-goal:  #94a3b8;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;       /* dark scrollbars and date picker */
+  --bg:          #0f172a;
+  --white:       #1e293b;
+  --soft:        #172033;
+  --border:      #334155;
+  --primary:     #60a5fa;
+  --primary-d:   #93c5fd;
+  --on-primary:  #0f172a;
+  --text:        #f1f5f9;
+  --muted:       #a3b1c6;
+  --green:       #4ade80;
+  --red:         #fca5a5;
+
+  --nav-bg:      rgba(15,23,42,0.92);
+  --footer-bg:   #0b1120;
+  --hero-tint:   #15233f;
+  --tint:        #1b2f4c;
+  --tint-2:      #1b3556;
+  --tint-3:      #1b3a5f;
+  --track:       #475569;
+
+  --good-bg:     #14352a;
+  --good-text:   #86efac;
+  --warn-bg:     #3b2a10;
+  --warn-text:   #fcd34d;
+  --mid-bg:      #38300f;
+  --mid-text:    #fde047;
+  --bad-bg:      #43202a;
+  --bad-text:    #fca5a5;
+
+  --chart-fill:  rgba(96,165,250,0.14);
+  --chart-grid:  #334155;
+  --chart-goal:  #94a3b8;
+}

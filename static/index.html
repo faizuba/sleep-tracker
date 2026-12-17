@@ -4,23 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sleepker</title>
+  <link rel="stylesheet" href="/static/theme.css" />
+  <script src="/static/theme.js"></script>
   <style>
     /* ── Base ─────────────────────────────────────────────────────────── */
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
-    :root {
-      --bg:        #eef6fb;
-      --white:     #ffffff;
-      --soft:      #f4f9fd;
-      --border:    #d6e8f5;
-      --primary:   #2563eb;
-      --primary-d: #1d4ed8;
-      --text:      #1e293b;
-      --muted:     #64748b;
-      --green:     #16a34a;
-      --red:       #dc2626;
-      --radius:    12px;
-    }
+    :root { --radius: 12px; }  /* colors are in theme.css */
 
     html { scroll-behavior: smooth; }
 
@@ -49,7 +39,7 @@
       position: sticky;
       top: 0;
       z-index: 100;
-      background: rgba(255,255,255,0.92);
+      background: var(--nav-bg);
       backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
       padding: 1rem 0;
@@ -86,7 +76,7 @@
 
     .nav-cta {
       background: var(--primary);
-      color: #fff;
+      color: var(--on-primary);
       border: none;
       padding: 0.5rem 1.25rem;
       border-radius: 8px;
@@ -101,7 +91,7 @@
     /* ── Hero ─────────────────────────────────────────────────────────── */
     #hero {
       padding: 5rem 0 4rem;
-      background: linear-gradient(160deg, #e0f0ff 0%, #f4f9fd 60%, #eef6fb 100%);
+      background: linear-gradient(160deg, var(--hero-tint) 0%, var(--soft) 60%, var(--bg) 100%);
     }
 
     .hero-inner {
@@ -120,7 +110,7 @@
 
     .hero-pill {
       display: inline-block;
-      background: #dbeafe;
+      background: var(--tint-2);
       color: var(--primary);
       font-size: 0.78rem;
       font-weight: 600;
@@ -177,14 +167,14 @@
     .field input:focus {
       outline: none;
       border-color: var(--primary);
-      background: #fff;
+      background: var(--white);
     }
 
     .btn-primary {
       width: 100%;
       padding: 0.75rem;
       background: var(--primary);
-      color: #fff;
+      color: var(--on-primary);
       border: none;
       border-radius: 8px;
       font-size: 1rem;
@@ -258,7 +248,7 @@
     .info-img-placeholder {
       width: 100%;
       height: 160px;
-      background: linear-gradient(135deg, #dbeafe, #bfdbfe);
+      background: linear-gradient(135deg, var(--tint-2), var(--tint-3));
       display: flex;
       align-items: center;
       justify-content: center;
@@ -358,19 +348,19 @@
     .rating-group button.selected {
       background: var(--primary);
       border-color: var(--primary);
-      color: #fff;
+      color: var(--on-primary);
       font-weight: 600;
     }
 
     .habit-group button.selected[data-value="false"] {
-      background: #dcfce7;
+      background: var(--good-bg);
       border-color: var(--green);
       color: var(--green);
       font-weight: 600;
     }
 
     .habit-group button.selected[data-value="true"] {
-      background: #fee2e2;
+      background: var(--bad-bg);
       border-color: var(--red);
       color: var(--red);
       font-weight: 600;
@@ -399,14 +389,14 @@
 
     .badge {
       font-size: 0.72rem;
-      background: #fef3c7;
-      color: #92400e;
+      background: var(--warn-bg);
+      color: var(--warn-text);
       padding: 0.15rem 0.5rem;
       border-radius: 99px;
       margin-left: 0.5rem;
     }
 
-    .badge.done { background: #dcfce7; color: #166534; }
+    .badge.done { background: var(--good-bg); color: var(--good-text); }
 
     #habits-panel { display: none; padding-top: 0.75rem; }
     #habits-panel.open { display: block; }
@@ -415,7 +405,7 @@
       width: 100%;
       padding: 0.75rem;
       background: var(--primary);
-      color: #fff;
+      color: var(--on-primary);
       border: none;
       border-radius: 8px;
       font-size: 1rem;
@@ -485,7 +475,7 @@
 
     /* ── Footer ───────────────────────────────────────────────────────── */
     footer {
-      background: var(--text);
+      background: var(--footer-bg);
       color: #94a3b8;
       padding: 2.5rem 0;
     }
@@ -560,7 +550,7 @@
 
     /* Stage: the big soft panel that holds a mock of the app */
     .lp-stage {
-      background: linear-gradient(160deg, #dbeafe 0%, #eef6fb 55%, #f4f9fd 100%);
+      background: linear-gradient(160deg, var(--tint-2) 0%, var(--bg) 55%, var(--soft) 100%);
       border: 1px solid var(--border);
       border-radius: 24px;
       padding: 2.5rem;
@@ -619,11 +609,11 @@
       border: 1px solid var(--border); border-radius: 5px;
       font-weight: 500; font-size: 0.72rem; background: var(--soft);
     }
-    .lp-rating b.on { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 700; }
+    .lp-rating b.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 700; }
     .lp-save {
       margin-top: 0.9rem;
       background: var(--primary);
-      color: #fff;
+      color: var(--on-primary);
       border-radius: 8px;
       text-align: center;
       font-size: 0.82rem;
@@ -653,7 +643,7 @@
     }
     .lp-toast-dot {
       width: 26px; height: 26px; border-radius: 50%;
-      background: #dcfce7; color: var(--green);
+      background: var(--good-bg); color: var(--green);
       display: inline-flex; align-items: center; justify-content: center; font-weight: 700;
     }
     .lp-toast small { display: block; color: var(--muted); font-size: 0.75rem; }
@@ -721,8 +711,8 @@
       background: var(--white);
       color: var(--muted);
     }
-    .lp-chip.good { background: #dcfce7; border-color: var(--green); color: var(--green); font-weight: 600; }
-    .lp-chip.bad  { background: #fee2e2; border-color: var(--red);   color: var(--red);   font-weight: 600; }
+    .lp-chip.good { background: var(--good-bg); border-color: var(--green); color: var(--green); font-weight: 600; }
+    .lp-chip.bad  { background: var(--bad-bg); border-color: var(--red);   color: var(--red);   font-weight: 600; }
     .lp-goal { font-size: 0.78rem; color: var(--muted); }
     .lp-goal div:first-child { display: flex; justify-content: space-between; margin-bottom: 0.25rem; }
     .lp-goal div:first-child b { color: var(--text); font-weight: 600; }
@@ -768,14 +758,14 @@
       font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; background: var(--soft);
     }
     .lp-compare td:first-child { color: var(--muted); width: 28%; }
-    .lp-compare .lp-us { background: #eff6ff; font-weight: 600; color: var(--text); }
-    .lp-compare thead .lp-us { color: var(--primary); background: #dbeafe; }
+    .lp-compare .lp-us { background: var(--tint); font-weight: 600; color: var(--text); }
+    .lp-compare thead .lp-us { color: var(--primary); background: var(--tint-2); }
     .lp-cta-row { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; margin-top: 2rem; }
     .lp-cta-row p { color: var(--muted); max-width: 520px; }
     .lp-cta {
       display: inline-block;
       background: var(--primary);
-      color: #fff;
+      color: var(--on-primary);
       text-decoration: none;
       font-weight: 600;
       font-size: 0.92rem;
@@ -882,22 +872,22 @@
             <p class="lp-mini-label">Readiness</p>
             <div class="lp-score">
               <svg width="112" height="112" viewBox="0 0 120 120">
-                <circle cx="60" cy="60" r="52" fill="none" stroke="#dbeafe" stroke-width="10"/>
-                <circle cx="60" cy="60" r="52" fill="none" stroke="#2563eb" stroke-width="10" stroke-linecap="round"
+                <circle cx="60" cy="60" r="52" fill="none" style="stroke:var(--tint-2)" stroke-width="10"/>
+                <circle cx="60" cy="60" r="52" fill="none" style="stroke:var(--primary)" stroke-width="10" stroke-linecap="round"
                         stroke-dasharray="251.6 326.7" transform="rotate(-90 60 60)"/>
-                <text x="60" y="66" text-anchor="middle" font-size="30" font-weight="800" fill="#1e293b">77</text>
-                <text x="60" y="84" text-anchor="middle" font-size="10" fill="#64748b">out of 100</text>
+                <text x="60" y="66" text-anchor="middle" font-size="30" font-weight="800" style="fill:var(--text)">77</text>
+                <text x="60" y="84" text-anchor="middle" font-size="10" style="fill:var(--muted)">out of 100</text>
               </svg>
               <p><b>Above your goal of 75.</b><br/>Good sleep and low soreness carried today.</p>
             </div>
             <p class="lp-mini-label">Last 10 days</p>
             <div class="lp-chart">
               <svg viewBox="0 0 300 110" width="100%" height="110" preserveAspectRatio="none">
-                <line x1="0" x2="300" y1="46" y2="46" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4"/>
+                <line x1="0" x2="300" y1="46" y2="46" style="stroke:var(--chart-goal)" stroke-width="1.5" stroke-dasharray="6 4"/>
                 <polygon fill="rgba(37,99,235,0.10)" points="10,68 41,58 72,65 103,53 134,75 165,62 197,50 228,55 259,46 290,43 290,110 10,110"/>
-                <polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round"
+                <polyline fill="none" style="stroke:var(--primary)" stroke-width="2.5" stroke-linejoin="round"
                           points="10,68 41,58 72,65 103,53 134,75 165,62 197,50 228,55 259,46 290,43"/>
-                <circle cx="290" cy="43" r="4.5" fill="#2563eb"/>
+                <circle cx="290" cy="43" r="4.5" style="fill:var(--primary)"/>
               </svg>
             </div>
           </div>
@@ -954,10 +944,10 @@
         <p>The 10-day chart shows where you're heading, with a dashed line for the goal you set yourself.</p>
         <div class="lp-step-art" aria-hidden="true">
           <svg viewBox="0 0 300 110" width="100%" height="100" preserveAspectRatio="none">
-            <line x1="0" x2="300" y1="46" y2="46" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4"/>
-            <polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round"
+            <line x1="0" x2="300" y1="46" y2="46" style="stroke:var(--chart-goal)" stroke-width="1.5" stroke-dasharray="6 4"/>
+            <polyline fill="none" style="stroke:var(--primary)" stroke-width="2.5" stroke-linejoin="round"
                       points="10,68 41,58 72,65 103,53 134,75 165,62 197,50 228,55 259,46 290,43"/>
-            <circle cx="290" cy="43" r="4.5" fill="#2563eb"/>
+            <circle cx="290" cy="43" r="4.5" style="fill:var(--primary)"/>
           </svg>
         </div>
       </div>
