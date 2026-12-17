@@ -20,13 +20,17 @@ Leveraged Knowledge in
 
 ## Tests
 
-The insights logic (`insights.py`) has unit tests that need nothing beyond Python. From the project folder:
+The insights logic (`insights.py`) and the color themes have unit tests that need nothing beyond Python. From the project folder:
 
 ```
 python -m unittest discover tests
 ```
 
 To pick which insights show on the dashboard, edit `SHOWN_INSIGHTS` near the top of `insights.py`.
+
+## Colors and dark mode
+
+Every color lives in `static/theme.css`: one block for light mode, one for dark. In the pages, use `var(--name)` instead of writing a color directly, or it won't change in dark mode. The tests check that both blocks match and that dark text has enough contrast to read.
 
 ## DevOps
 
