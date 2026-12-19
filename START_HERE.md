@@ -52,8 +52,7 @@ pip install -r requirements.txt
 
 ## What's built so far
 
-- `GET  /`              → health check ("backend is running")
-- `POST /api/checkin`   → save one morning check-in
-- `GET  /api/checkins`  → read all check-ins, each with a readiness score
+Every route is listed in the **API** section of `README.md`, and
+http://127.0.0.1:8000/docs lets you try them while the server runs.
 
 Data lives in `recovery.db` (a single SQLite file in this folder).

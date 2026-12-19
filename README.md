@@ -18,13 +18,65 @@ Leveraged Knowledge in
 - **HTML / CSS / JavaScript** — frontend
 - **Chart.js** — 10-day readiness chart
 
+## Run it locally
+
+From the project folder:
+
+```
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+python -m uvicorn main:app --reload
+```
+
+Then open http://127.0.0.1:8000. After the first time, `bash run.sh` does the last three steps for you (see `START_HERE.md`). Check-ins are saved in `recovery.db`, which is created on first start. Everything works without any settings except the weekly email, which needs `RESEND_API_KEY` and `CRON_SECRET` set as environment variables.
+
+## Readiness score
+
+Each check-in gets a score out of 100, worked out in `scoring.py`:
+
+| Part | Weight | Counted as |
+|---|---|---|
+| Sleep | 30% | hours slept, up to 9 |
+| Soreness | 25% | 1 (none) to 5 (very sore); less is better |
+| Energy | 20% | 1 to 5 |
+| Mood | 15% | 1 to 5 |
+| Cardio | 10% | minutes the day before, up to 90 |
+
+## API
+
+Routes marked "yes" need the header `Authorization: Bearer <token>`, using the token from `/api/login`. With the server running, http://127.0.0.1:8000/docs lets you try each one in the browser.
+
+| Method | Path | Sign-in | What it does |
+|---|---|---|---|
+| GET | `/` | | Landing page |
+| GET | `/checkin` | | Dashboard page |
+| POST | `/api/register` | | Create an account (`username`, `password`) |
+| POST | `/api/login` | | Returns a `token` |
+| POST | `/api/logout` | yes | Ends this session |
+| POST | `/api/checkin` | yes | Save a morning check-in |
+| GET | `/api/checkins` | yes | Your check-ins, each with its `readiness_score` |
+| DELETE | `/api/checkins/{id}` | yes | Delete one of your check-ins |
+| GET | `/api/insights` | yes | Habit comparisons from `insights.py` |
+| GET | `/api/export` | yes | All your check-ins as a CSV file |
+| GET, PUT | `/api/settings` | yes | Weekly email on/off and your goals |
+| POST | `/api/password` | yes | Change password; signs out your other devices |
+| GET | `/api/stats` | | Number of accounts |
+| POST | `/api/weekly-report?secret=...` | `CRON_SECRET` | Sends the weekly emails (run by a cron job) |
+
 ## Tests
 
-The insights logic (`insights.py`) and the color themes have unit tests that need nothing beyond Python. From the project folder:
+From the project folder:
 
 ```
+pip install -r requirements-dev.txt
 python -m unittest discover tests
 ```
+
+- `tests/test_insights.py`, `tests/test_scoring.py` and `tests/test_theme.py` need nothing beyond Python.
+- `tests/test_api.py` calls every route through FastAPI's TestClient, each test on its own temporary database. It's skipped if the packages from `requirements-dev.txt` aren't installed.
+
+GitHub Actions runs all of them on every pull request (`.github/workflows/tests.yml`), and the result shows as a check on the PR.
 
 To pick which insights show on the dashboard, edit `SHOWN_INSIGHTS` near the top of `insights.py`.
 
