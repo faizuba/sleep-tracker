@@ -346,6 +346,21 @@ def get_checkins(authorization: str = Header(...)):
         return results
 
 
+# ── DELETE A CHECK-IN ─────────────────────────────────────────────────────────
+# For fixing a mistake. Someone else's check-in gets the same 404 as a missing
+# one, so ids can't be used to find out what exists.
+@app.delete("/api/checkins/{log_id}")
+def delete_checkin(log_id: int, authorization: str = Header(...)):
+    user = get_current_user(authorization)
+    with Session(engine) as session:
+        log = session.get(DailyLog, log_id)
+        if not log or log.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Check-in not found.")
+        session.delete(log)
+        session.commit()
+    return {"message": "Check-in deleted."}
+
+
 # ── INSIGHTS ──────────────────────────────────────────────────────────────────
 # Patterns from your own history. The logic lives in insights.py.
 @app.get("/api/insights")

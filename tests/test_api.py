@@ -151,6 +151,35 @@ class CheckInTests(ApiTestCase):
         self.assertEqual(len(export.strip().splitlines()), 1)  # just the header row
 
 
+class DeleteCheckInTests(ApiTestCase):
+    def test_delete_removes_only_that_check_in(self):
+        headers = self.sign_up()
+        keep = self.check_in(headers, date=(date.today() - timedelta(days=1)).isoformat())
+        mistake = self.check_in(headers)
+
+        response = self.client.delete(f"/api/checkins/{mistake['id']}", headers=headers)
+        self.assertEqual(response.status_code, 200)
+        remaining = self.client.get("/api/checkins", headers=headers).json()
+        self.assertEqual([log["id"] for log in remaining], [keep["id"]])
+
+    def test_cannot_delete_someone_elses_check_in(self):
+        alice = self.sign_up("alice@example.com")
+        bob = self.sign_up("bob@example.com")
+        log = self.check_in(alice)
+
+        response = self.client.delete(f"/api/checkins/{log['id']}", headers=bob)
+        self.assertEqual(response.status_code, 404)  # same answer as a missing one
+        self.assertEqual(len(self.client.get("/api/checkins", headers=alice).json()), 1)
+
+    def test_missing_check_in_is_404(self):
+        headers = self.sign_up()
+        self.assertEqual(self.client.delete("/api/checkins/999", headers=headers).status_code, 404)
+
+    def test_needs_to_be_signed_in(self):
+        response = self.client.delete("/api/checkins/1", headers={"Authorization": "Bearer nope"})
+        self.assertEqual(response.status_code, 401)
+
+
 class ExportTests(ApiTestCase):
     def test_csv_is_sorted_by_date_and_safe_to_open_in_a_spreadsheet(self):
         headers = self.sign_up()
