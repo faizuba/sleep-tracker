@@ -80,6 +80,15 @@ class ApiTestCase(unittest.TestCase):
         return response.json()
 
 
+class DatabaseTests(ApiTestCase):
+    def test_check_ins_are_indexed_by_user(self):
+        from sqlalchemy import inspect
+        indexes = {index["name"]: index["column_names"] for index in inspect(main.engine).get_indexes("dailylog")}
+        # Same name as the CREATE INDEX IF NOT EXISTS in main.MIGRATIONS, so on a
+        # new database that migration finds it and doesn't build a second copy.
+        self.assertEqual(indexes.get("ix_dailylog_user_id"), ["user_id"])
+
+
 class PageTests(ApiTestCase):
     def test_pages_and_static_files_are_served(self):
         for path in ("/", "/checkin", "/static/theme.css"):

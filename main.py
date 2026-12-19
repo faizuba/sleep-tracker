@@ -65,7 +65,8 @@ class UserSession(SQLModel, table=True):
 
 class DailyLog(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
-    user_id: Optional[int] = Field(default=None, foreign_key="user.id")
+    # Indexed because nearly every request looks up check-ins by user.
+    user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
     date: date
     resting_hr: int
     sleep_hours: float
@@ -95,6 +96,8 @@ MIGRATIONS = [
     "ALTER TABLE user ADD COLUMN goal_sleep FLOAT DEFAULT 8.0",
     "ALTER TABLE user ADD COLUMN goal_hr INTEGER DEFAULT 60",
     "ALTER TABLE user ADD COLUMN goal_score INTEGER DEFAULT 75",
+    # create_all() only builds indexes for new tables, so add this one to old databases.
+    "CREATE INDEX IF NOT EXISTS ix_dailylog_user_id ON dailylog (user_id)",
 ]
 with Session(engine) as _s:
     for statement in MIGRATIONS:
