@@ -13,6 +13,7 @@ from sqlmodel import Field, SQLModel, Session, create_engine, select
 import resend
 
 from insights import build_insights
+from scoring import compute_score
 
 
 # ---------------------------------------------------------------------------
@@ -161,16 +162,6 @@ def get_current_user(authorization: str = Header(...)) -> User:
 # ---------------------------------------------------------------------------
 # EMAIL HELPERS
 # ---------------------------------------------------------------------------
-
-def compute_score(log: DailyLog) -> float:
-    return round(
-        (log.sleep_hours / 9 * 100) * 0.30 +
-        ((6 - log.soreness) / 5 * 100) * 0.25 +
-        (log.energy / 5 * 100) * 0.20 +
-        (log.mood / 5 * 100) * 0.15 +
-        (min(log.cardio_minutes, 90) / 90 * 100) * 0.10
-    )
-
 
 def goal_row(label: str, value: str, met: bool, gap_text: str) -> str:
     status_color = "#16a34a" if met else "#b45309"
