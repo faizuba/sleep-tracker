@@ -1,0 +1,11 @@
+# What you need to run the tests: the app's packages plus test-only ones.
+# The server (Render) only installs requirements.txt, so this adds nothing there.
+#
+#   pip install -r requirements-dev.txt
+-r requirements.txt
+
+# FastAPI's TestClient (used in tests/test_api.py) needs an HTTP client
+# library. Newer Starlette versions use httpx2, older ones use httpx, so both
+# are listed and the TestClient picks whichever it supports.
+httpx2
+httpx
