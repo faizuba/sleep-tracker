@@ -9,7 +9,7 @@ DailyLog row from the database, or a simple stand-in object in a test.
 
 # ── HOW THE SCORE IS BUILT ───────────────────────────────────────────────────
 # Each part is turned into 0-100, then weighted. The weights add up to 1.
-#   sleep    30%  hours slept, out of 9
+#   sleep    30%  hours slept, counted up to 9
 #   soreness 25%  1 (none) to 5 (very sore), so less soreness scores higher
 #   energy   20%  1 to 5
 #   mood     15%  1 to 5
@@ -19,7 +19,7 @@ DailyLog row from the database, or a simple stand-in object in a test.
 
 def compute_score(log) -> float:
     return round(
-        (log.sleep_hours / 9 * 100) * 0.30 +
+        (min(log.sleep_hours, 9) / 9 * 100) * 0.30 +
         ((6 - log.soreness) / 5 * 100) * 0.25 +
         (log.energy / 5 * 100) * 0.20 +
         (log.mood / 5 * 100) * 0.15 +

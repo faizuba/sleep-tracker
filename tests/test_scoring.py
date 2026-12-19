@@ -39,6 +39,12 @@ class ReadinessScoreTests(unittest.TestCase):
     def test_more_sleep_scores_higher(self):
         self.assertGreater(compute_score(morning(sleep=8)), compute_score(morning(sleep=6)))
 
+    def test_sleep_counts_up_to_9_hours(self):
+        # The score is out of 100, so a long lie-in can't push it past that.
+        best = dict(soreness=1, energy=5, mood=5, cardio=90)
+        self.assertEqual(compute_score(morning(sleep=12, **best)), 100)
+        self.assertEqual(compute_score(morning(sleep=10)), compute_score(morning(sleep=9)))
+
     def test_cardio_counts_up_to_90_minutes(self):
         self.assertEqual(compute_score(morning(cardio=200)), compute_score(morning(cardio=90)))
         self.assertGreater(compute_score(morning(cardio=90)), compute_score(morning(cardio=60)))
