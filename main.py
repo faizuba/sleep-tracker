@@ -5,12 +5,13 @@ import secrets
 from datetime import date, timedelta
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Header, Query
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, Response
 import bcrypt as _bcrypt
-from sqlmodel import Field, SQLModel, Session, create_engine, select
 import resend
+from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 from insights import build_insights
 from scoring import compute_score
@@ -89,7 +90,6 @@ SQLModel.metadata.create_all(engine)
 
 # Migrations: add columns to databases created before these fields existed.
 # Each one fails harmlessly if the column is already there.
-from sqlalchemy import text
 MIGRATIONS = [
     "ALTER TABLE user ADD COLUMN email_notifications BOOLEAN DEFAULT 1",
     "ALTER TABLE dailylog ADD COLUMN notes TEXT",
