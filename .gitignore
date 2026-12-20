@@ -1,10 +1,20 @@
-# Python virtual environment — never commit this
+# Python virtual environments — never commit these
 venv/
+.venv/
 __pycache__/
 *.pyc
 
-# The database file (we'll create it in a later stage)
+# Secrets and local settings (RESEND_API_KEY, CRON_SECRET, ...)
+.env
+
+# The SQLite database, and the temporary files SQLite writes next to it
 *.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Test caches
+.pytest_cache/
 
 # Editor / OS noise
 .DS_Store

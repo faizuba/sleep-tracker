@@ -5,14 +5,16 @@ import secrets
 from datetime import date, timedelta
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Header, Query
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, Response
 import bcrypt as _bcrypt
-from sqlmodel import Field, SQLModel, Session, create_engine, select
 import resend
+from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 from insights import build_insights
+from scoring import compute_score
 
 
 # ---------------------------------------------------------------------------
@@ -64,7 +66,8 @@ class UserSession(SQLModel, table=True):
 
 class DailyLog(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
-    user_id: Optional[int] = Field(default=None, foreign_key="user.id")
+    # Indexed because nearly every request looks up check-ins by user.
+    user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
     date: date
     resting_hr: int
     sleep_hours: float
@@ -87,13 +90,14 @@ SQLModel.metadata.create_all(engine)
 
 # Migrations: add columns to databases created before these fields existed.
 # Each one fails harmlessly if the column is already there.
-from sqlalchemy import text
 MIGRATIONS = [
     "ALTER TABLE user ADD COLUMN email_notifications BOOLEAN DEFAULT 1",
     "ALTER TABLE dailylog ADD COLUMN notes TEXT",
     "ALTER TABLE user ADD COLUMN goal_sleep FLOAT DEFAULT 8.0",
     "ALTER TABLE user ADD COLUMN goal_hr INTEGER DEFAULT 60",
     "ALTER TABLE user ADD COLUMN goal_score INTEGER DEFAULT 75",
+    # create_all() only builds indexes for new tables, so add this one to old databases.
+    "CREATE INDEX IF NOT EXISTS ix_dailylog_user_id ON dailylog (user_id)",
 ]
 with Session(engine) as _s:
     for statement in MIGRATIONS:
@@ -161,16 +165,6 @@ def get_current_user(authorization: str = Header(...)) -> User:
 # ---------------------------------------------------------------------------
 # EMAIL HELPERS
 # ---------------------------------------------------------------------------
-
-def compute_score(log: DailyLog) -> float:
-    return round(
-        (log.sleep_hours / 9 * 100) * 0.30 +
-        ((6 - log.soreness) / 5 * 100) * 0.25 +
-        (log.energy / 5 * 100) * 0.20 +
-        (log.mood / 5 * 100) * 0.15 +
-        (min(log.cardio_minutes, 90) / 90 * 100) * 0.10
-    )
-
 
 def goal_row(label: str, value: str, met: bool, gap_text: str) -> str:
     status_color = "#16a34a" if met else "#b45309"
@@ -350,6 +344,21 @@ def get_checkins(authorization: str = Header(...)):
         for log in logs:
             results.append({**log.dict(), "readiness_score": compute_score(log)})
         return results
+
+
+# ── DELETE A CHECK-IN ─────────────────────────────────────────────────────────
+# For fixing a mistake. Someone else's check-in gets the same 404 as a missing
+# one, so ids can't be used to find out what exists.
+@app.delete("/api/checkins/{log_id}")
+def delete_checkin(log_id: int, authorization: str = Header(...)):
+    user = get_current_user(authorization)
+    with Session(engine) as session:
+        log = session.get(DailyLog, log_id)
+        if not log or log.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Check-in not found.")
+        session.delete(log)
+        session.commit()
+    return {"message": "Check-in deleted."}
 
 
 # ── INSIGHTS ──────────────────────────────────────────────────────────────────

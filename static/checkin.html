@@ -467,14 +467,29 @@
     .score-pill.mid  { background: var(--mid-bg); color: var(--mid-text); }
     .score-pill.low  { background: var(--bad-bg); color: var(--bad-text); }
     .note-cell { color: var(--muted); font-style: italic; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sr-only {   /* read by screen readers, not shown */
+      position: absolute; width: 1px; height: 1px; overflow: hidden;
+      clip: rect(0 0 0 0); white-space: nowrap;
+    }
+    .delete-cell { width: 1%; text-align: right; }
+    .delete-btn {
+      background: none;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      color: var(--muted);
+      cursor: pointer;
+      font: inherit;
+      padding: 0.1rem 0.45rem;
+    }
+    .delete-btn:hover, .delete-btn:focus-visible { color: var(--red); border-color: var(--red); }
 
     @media (max-width: 768px) {
       .app-grid  { grid-template-columns: 1fr; }
       .form-grid { grid-template-columns: 1fr; }
       .stats-row { grid-template-columns: repeat(2, 1fr); }
       .goals-grid, .settings-grid { grid-template-columns: 1fr; }
-      .history-table th:nth-child(n+5),
-      .history-table td:nth-child(n+5) { display: none; }
+      .history-table th:nth-child(n+5):not(:last-child),
+      .history-table td:nth-child(n+5):not(:last-child) { display: none; }
     }
   </style>
 </head>
@@ -750,6 +765,7 @@
             <th>Energy</th>
             <th>Mood</th>
             <th>Notes</th>
+            <th><span class="sr-only">Delete</span></th>
           </tr>
         </thead>
         <tbody id="history-body"></tbody>
@@ -1121,6 +1137,10 @@
         <td>${l.energy}/5</td>
         <td>${l.mood}/5</td>
         <td class="note-cell" title="${escapeHtml(l.notes)}">${escapeHtml(l.notes)}</td>
+        <td class="delete-cell">
+          <button type="button" class="delete-btn" data-id="${l.id}" data-date="${escapeHtml(l.date)}"
+                  title="Delete this check-in" aria-label="Delete the check-in from ${escapeHtml(l.date)}">✕</button>
+        </td>
       `;
       tbody.appendChild(row);
     });
@@ -1132,6 +1152,25 @@
   document.getElementById("history-toggle").addEventListener("click", () => {
     document.getElementById("history-toggle").classList.toggle("open");
     document.getElementById("history-table-wrap").classList.toggle("open");
+  });
+
+  // Delete a check-in from the history table (one listener for every row's button)
+  document.getElementById("history-body").addEventListener("click", async (e) => {
+    const btn = e.target.closest(".delete-btn");
+    if (!btn) return;
+    if (!confirm(`Delete your check-in from ${btn.dataset.date}? This can't be undone.`)) return;
+    btn.disabled = true;
+    const res = await fetch(`/api/checkins/${btn.dataset.id}`, {
+      method: "DELETE",
+      headers: { "Authorization": "Bearer " + token }
+    });
+    if (res.status === 401) { signOutHere(); return; }
+    if (!res.ok) {
+      btn.disabled = false;
+      alert("Couldn't delete that check-in. Try again.");
+      return;
+    }
+    loadData();  // redraws the chart, goals, stats, insights and this table
   });
 
   // Form submit

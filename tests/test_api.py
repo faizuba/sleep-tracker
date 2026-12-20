@@ -1,0 +1,283 @@
+"""
+Tests for the API in main.py. They call the real routes through FastAPI's
+TestClient (no server needed), and each test gets its own empty database in
+a temporary folder, so the check-ins in your recovery.db are never touched.
+(Importing main.py still creates an empty recovery.db if there isn't one.)
+
+They need the app's packages:
+    pip install -r requirements-dev.txt
+Without them these tests are skipped and the rest still run. CI sets
+REQUIRE_API_TESTS=1 so that a missing package fails the run instead.
+
+Run from the project folder:
+    python -m unittest discover tests
+"""
+import csv
+import io
+import os
+import tempfile
+import unittest
+from datetime import date, timedelta
+from unittest import mock
+
+try:
+    from fastapi.testclient import TestClient
+    from sqlmodel import SQLModel, create_engine
+
+    import main
+    SKIP_REASON = None
+except (ImportError, RuntimeError) as error:
+    # RuntimeError: Starlette's TestClient raises it when httpx/httpx2 is missing.
+    if os.environ.get("REQUIRE_API_TESTS"):
+        raise
+    SKIP_REASON = f"app packages not installed ({error}). Run: pip install -r requirements-dev.txt"
+
+
+PASSWORD = "correct horse"
+
+
+@unittest.skipIf(SKIP_REASON, SKIP_REASON)
+class ApiTestCase(unittest.TestCase):
+    """Shared setup: a fresh database per test, plus small helpers."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        engine = create_engine(
+            f"sqlite:///{folder.name}/test.db", connect_args={"check_same_thread": False}
+        )
+        self.addCleanup(engine.dispose)
+        SQLModel.metadata.create_all(engine)
+        # Every route reads main.engine when it runs, so swapping it here
+        # points the whole app at the temporary database.
+        patcher = mock.patch.object(main, "engine", engine)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.client = TestClient(main.app)
+        self.addCleanup(self.client.close)
+
+    def register(self, username="sam@example.com", password=PASSWORD):
+        return self.client.post("/api/register", json={"username": username, "password": password})
+
+    def login(self, username="sam@example.com", password=PASSWORD):
+        return self.client.post("/api/login", json={"username": username, "password": password})
+
+    def sign_up(self, username="sam@example.com"):
+        """Registers and logs in, returning headers that act as that user."""
+        self.assertEqual(self.register(username).status_code, 200)
+        response = self.login(username)
+        self.assertEqual(response.status_code, 200, response.text)
+        return {"Authorization": f"Bearer {response.json()['token']}"}
+
+    def check_in(self, headers, **fields):
+        body = {
+            "date": date.today().isoformat(), "resting_hr": 58, "sleep_hours": 7.5,
+            "soreness": 2, "energy": 4, "mood": 3, "cardio_minutes": 30,
+            "alcohol_use": False, "naps": False, **fields,
+        }
+        response = self.client.post("/api/checkin", json=body, headers=headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+
+class DatabaseTests(ApiTestCase):
+    def test_check_ins_are_indexed_by_user(self):
+        from sqlalchemy import inspect
+        indexes = {index["name"]: index["column_names"] for index in inspect(main.engine).get_indexes("dailylog")}
+        # Same name as the CREATE INDEX IF NOT EXISTS in main.MIGRATIONS, so on a
+        # new database that migration finds it and doesn't build a second copy.
+        self.assertEqual(indexes.get("ix_dailylog_user_id"), ["user_id"])
+
+
+class PageTests(ApiTestCase):
+    def test_pages_and_static_files_are_served(self):
+        for path in ("/", "/checkin", "/static/theme.css"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 200)
+
+
+class AccountTests(ApiTestCase):
+    def test_register_then_log_in(self):
+        self.assertEqual(self.register().status_code, 200)
+        response = self.login()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["username"], "sam@example.com")
+        self.assertEqual(len(response.json()["token"]), 64)
+
+    def test_username_can_only_be_taken_once(self):
+        self.register()
+        self.assertEqual(self.register().status_code, 400)
+
+    def test_wrong_password_is_rejected(self):
+        self.register()
+        self.assertEqual(self.login(password="wrong").status_code, 401)
+
+    def test_password_over_72_bytes_is_rejected(self):
+        # bcrypt only reads 72 bytes. "é" is 2 bytes, so this is 40 characters but 80 bytes.
+        self.assertEqual(self.register(password="é" * 40).status_code, 400)
+
+    def test_unknown_token_is_rejected(self):
+        response = self.client.get("/api/checkins", headers={"Authorization": "Bearer not-a-token"})
+        self.assertEqual(response.status_code, 401)
+
+    def test_logout_ends_the_session(self):
+        headers = self.sign_up()
+        self.client.post("/api/logout", headers=headers)
+        self.assertEqual(self.client.get("/api/checkins", headers=headers).status_code, 401)
+
+    def test_stats_counts_accounts(self):
+        self.sign_up("a@example.com")
+        self.sign_up("b@example.com")
+        self.assertEqual(self.client.get("/api/stats").json(), {"total_users": 2})
+
+
+class CheckInTests(ApiTestCase):
+    def test_check_in_comes_back_with_its_readiness_score(self):
+        headers = self.sign_up()
+        self.check_in(headers, notes="Slept well")
+        [log] = self.client.get("/api/checkins", headers=headers).json()
+        self.assertEqual(log["readiness_score"], 73)  # worked out in tests/test_scoring.py
+        self.assertEqual(log["notes"], "Slept well")
+
+    def test_people_only_see_their_own_check_ins(self):
+        alice = self.sign_up("alice@example.com")
+        bob = self.sign_up("bob@example.com")
+        self.check_in(alice)
+
+        self.assertEqual(self.client.get("/api/checkins", headers=bob).json(), [])
+        sleep = self.client.get("/api/insights", headers=bob).json()[0]
+        self.assertEqual(sleep["days_in"] + sleep["days_out"], 0)
+        export = self.client.get("/api/export", headers=bob).text
+        self.assertEqual(len(export.strip().splitlines()), 1)  # just the header row
+
+
+class DeleteCheckInTests(ApiTestCase):
+    def test_delete_removes_only_that_check_in(self):
+        headers = self.sign_up()
+        keep = self.check_in(headers, date=(date.today() - timedelta(days=1)).isoformat())
+        mistake = self.check_in(headers)
+
+        response = self.client.delete(f"/api/checkins/{mistake['id']}", headers=headers)
+        self.assertEqual(response.status_code, 200)
+        remaining = self.client.get("/api/checkins", headers=headers).json()
+        self.assertEqual([log["id"] for log in remaining], [keep["id"]])
+
+    def test_cannot_delete_someone_elses_check_in(self):
+        alice = self.sign_up("alice@example.com")
+        bob = self.sign_up("bob@example.com")
+        log = self.check_in(alice)
+
+        response = self.client.delete(f"/api/checkins/{log['id']}", headers=bob)
+        self.assertEqual(response.status_code, 404)  # same answer as a missing one
+        self.assertEqual(len(self.client.get("/api/checkins", headers=alice).json()), 1)
+
+    def test_missing_check_in_is_404(self):
+        headers = self.sign_up()
+        self.assertEqual(self.client.delete("/api/checkins/999", headers=headers).status_code, 404)
+
+    def test_needs_to_be_signed_in(self):
+        response = self.client.delete("/api/checkins/1", headers={"Authorization": "Bearer nope"})
+        self.assertEqual(response.status_code, 401)
+
+
+class ExportTests(ApiTestCase):
+    def test_csv_is_sorted_by_date_and_safe_to_open_in_a_spreadsheet(self):
+        headers = self.sign_up()
+        newer = (date.today() - timedelta(days=1)).isoformat()
+        older = (date.today() - timedelta(days=3)).isoformat()
+        self.check_in(headers, date=newer, notes="=1+1")
+        self.check_in(headers, date=older)
+
+        response = self.client.get("/api/export", headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("attachment;", response.headers["content-disposition"])
+        rows = list(csv.reader(io.StringIO(response.text)))
+        self.assertEqual(rows[0], main.EXPORT_COLUMNS)
+        notes = main.EXPORT_COLUMNS.index("notes")
+        self.assertEqual([row[0] for row in rows[1:]], [older, newer])
+        self.assertEqual(rows[1][notes], "")         # no note -> empty cell, not "None"
+        self.assertEqual(rows[2][notes], "'=1+1")    # a formula is turned into plain text
+
+
+class SettingsTests(ApiTestCase):
+    def test_defaults(self):
+        headers = self.sign_up()
+        self.assertEqual(self.client.get("/api/settings", headers=headers).json(), {
+            "email_notifications": True, "goal_sleep": 8.0, "goal_hr": 60, "goal_score": 75,
+        })
+
+    def test_changing_one_setting_leaves_the_others(self):
+        headers = self.sign_up()
+        settings = self.client.put("/api/settings", json={"goal_hr": 55}, headers=headers).json()
+        self.assertEqual((settings["goal_hr"], settings["goal_sleep"], settings["goal_score"]), (55, 8.0, 75))
+
+    def test_out_of_range_goal_is_rejected(self):
+        headers = self.sign_up()
+        response = self.client.put("/api/settings", json={"goal_sleep": 20}, headers=headers)
+        self.assertEqual(response.status_code, 422)
+
+    def test_insights_use_the_sleep_goal(self):
+        headers = self.sign_up()
+        self.client.put("/api/settings", json={"goal_sleep": 7}, headers=headers)
+        for day, hours in enumerate([7, 7.5, 8, 6, 6.5, 5]):
+            self.check_in(headers, date=(date.today() - timedelta(days=day)).isoformat(), sleep_hours=hours)
+        sleep = self.client.get("/api/insights", headers=headers).json()[0]
+        self.assertTrue(sleep["ready"])
+        self.assertEqual((sleep["days_in"], sleep["days_out"]), (3, 3))
+        self.assertIn("after 7+ hours of sleep", sleep["text"])
+
+
+class PasswordChangeTests(ApiTestCase):
+    def change(self, headers, current=PASSWORD, new="a new password"):
+        return self.client.post("/api/password", headers=headers,
+                                json={"current_password": current, "new_password": new})
+
+    def test_change_signs_out_other_devices_but_not_this_one(self):
+        this_device = self.sign_up()
+        other_device = {"Authorization": f"Bearer {self.login().json()['token']}"}
+
+        self.assertEqual(self.change(this_device).status_code, 200)
+        self.assertEqual(self.client.get("/api/checkins", headers=this_device).status_code, 200)
+        self.assertEqual(self.client.get("/api/checkins", headers=other_device).status_code, 401)
+        self.assertEqual(self.login(password="a new password").status_code, 200)
+        self.assertEqual(self.login(password=PASSWORD).status_code, 401)
+
+    def test_rules_for_the_new_password(self):
+        headers = self.sign_up()
+        self.assertEqual(self.change(headers, current="wrong").status_code, 400)
+        self.assertEqual(self.change(headers, new="short").status_code, 400)
+        self.assertEqual(self.change(headers, new=PASSWORD).status_code, 400)
+
+
+class WeeklyReportTests(ApiTestCase):
+    def test_needs_the_cron_secret(self):
+        with mock.patch.dict(os.environ, {"CRON_SECRET": "s3cret"}):
+            response = self.client.post("/api/weekly-report", params={"secret": "guess"})
+        self.assertEqual(response.status_code, 401)
+
+    def test_refuses_everything_when_no_secret_is_configured(self):
+        with mock.patch.dict(os.environ, {"CRON_SECRET": ""}):
+            response = self.client.post("/api/weekly-report", params={"secret": ""})
+        self.assertEqual(response.status_code, 401)
+
+    def test_emails_only_people_who_kept_emails_on(self):
+        active = self.sign_up("active@example.com")
+        self.sign_up("quiet@example.com")  # no check-ins, so gets the "Quiet week" email
+        opted_out = self.sign_up("off@example.com")
+        self.check_in(active)
+        self.check_in(opted_out)
+        self.client.put("/api/settings", json={"email_notifications": False}, headers=opted_out)
+
+        with mock.patch.dict(os.environ, {"CRON_SECRET": "s3cret"}), \
+                mock.patch.object(main.resend.Emails, "send") as send:
+            response = self.client.post("/api/weekly-report", params={"secret": "s3cret"})
+
+        self.assertEqual(response.json(), {"sent": 2})
+        emails = {call.args[0]["to"][0]: call.args[0]["html"] for call in send.call_args_list}
+        self.assertEqual(set(emails), {"active@example.com", "quiet@example.com"})
+        self.assertIn("Here's how your week went", emails["active@example.com"])
+        self.assertIn("Quiet week", emails["quiet@example.com"])
+
+
+if __name__ == "__main__":
+    unittest.main()
