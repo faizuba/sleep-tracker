@@ -49,11 +49,17 @@
       text-decoration: none;
     }
 
-    .nav-right { display: flex; align-items: center; gap: 1rem; }
+    .nav-right { display: flex; align-items: center; gap: 1rem; min-width: 0; margin-left: 1rem; }
+    .nav-right button { flex-shrink: 0; white-space: nowrap; }
 
+    /* A long name or email shrinks to "Hi, sam.longern…" instead of pushing the page sideways */
     .greeting {
       font-size: 0.9rem;
       color: var(--muted);
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .btn-logout {
@@ -533,6 +539,22 @@
       </label>
     </div>
 
+    <!-- Display name -->
+    <form class="settings-section" id="display-name-form">
+      <h5>Display name</h5>
+      <small>What Sleepker calls you. You still log in with your email.</small>
+      <div class="settings-grid">
+        <div class="field">
+          <label for="display-name-input">Name</label>
+          <input type="text" id="display-name-input" maxlength="40" autocomplete="nickname" placeholder="e.g. Sam" />
+        </div>
+      </div>
+      <div class="settings-actions">
+        <button type="submit" class="btn-small">Save name</button>
+        <span class="settings-status" id="display-name-status"></span>
+      </div>
+    </form>
+
     <!-- Goals -->
     <div class="settings-section">
       <h5>Personal goals</h5>
@@ -806,9 +828,14 @@
     window.location.href = "/";
   }
 
-  // Show greeting
-  const username = localStorage.getItem("username");
-  if (username) document.getElementById("greeting").textContent = "Hi, " + username;
+  // Show greeting: your display name once settings load, your login email until then
+  function showGreeting(displayName) {
+    const name = displayName || localStorage.getItem("username");
+    const greeting = document.getElementById("greeting");
+    greeting.textContent = name ? "Hi, " + name : "";
+    greeting.title = greeting.textContent;   // full text on hover if it's cut short
+  }
+  showGreeting();
 
   // Set today's date
   document.getElementById("date").value = localISODate();
@@ -829,6 +856,8 @@
   let allLogs = [];
 
   function applySettings(data) {
+    showGreeting(data.display_name);
+    document.getElementById("display-name-input").value = data.display_name || "";
     document.getElementById("email-toggle").checked = data.email_notifications;
     goals = { sleep: data.goal_sleep, hr: data.goal_hr, score: data.goal_score };
     document.getElementById("goal-sleep-input").value = goals.sleep;
@@ -863,6 +892,28 @@
     renderGoals(allLogs);
     renderChart(allLogs);
     loadInsights();  // the sleep insight uses your sleep goal as its line
+  });
+
+  // Enter in the box or the button both save; an empty box removes the name
+  document.getElementById("display-name-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const statusEl = document.getElementById("display-name-status");
+    const res = await fetch("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+      body: JSON.stringify({ display_name: document.getElementById("display-name-input").value })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      statusEl.textContent = typeof data.detail === "string" ? data.detail : "Couldn't save your name.";
+      statusEl.className = "settings-status err";
+      return;
+    }
+    // Only the name parts, so goal numbers you've typed but not saved yet aren't reset
+    showGreeting(data.display_name);
+    document.getElementById("display-name-input").value = data.display_name || "";
+    statusEl.textContent = data.display_name ? "✓ Name saved" : "✓ Name removed";
+    statusEl.className = "settings-status ok";
   });
 
   document.getElementById("password-form").addEventListener("submit", async (e) => {
