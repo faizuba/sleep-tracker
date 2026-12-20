@@ -59,7 +59,7 @@ Routes marked "yes" need the header `Authorization: Bearer <token>`, using the t
 | DELETE | `/api/checkins/{id}` | yes | Delete one of your check-ins |
 | GET | `/api/insights` | yes | Habit comparisons from `insights.py` |
 | GET | `/api/export` | yes | All your check-ins as a CSV file |
-| GET, PUT | `/api/settings` | yes | Weekly email on/off and your goals |
+| GET, PUT | `/api/settings` | yes | Display name, weekly email on/off and your goals |
 | POST | `/api/password` | yes | Change password; signs out your other devices |
 | GET | `/api/stats` | | Number of accounts |
 | POST | `/api/weekly-report?secret=...` | `CRON_SECRET` | Sends the weekly emails (run by a cron job) |

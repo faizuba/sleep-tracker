@@ -88,6 +88,24 @@ class DatabaseTests(ApiTestCase):
         # new database that migration finds it and doesn't build a second copy.
         self.assertEqual(indexes.get("ix_dailylog_user_id"), ["user_id"])
 
+    def test_old_database_gets_the_display_name_column(self):
+        # A recovery.db made before display names existed: its user table has no such column.
+        from sqlalchemy import inspect, text
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        old = create_engine(f"sqlite:///{folder.name}/old.db")
+        self.addCleanup(old.dispose)
+        with old.begin() as connection:
+            connection.execute(text(
+                "CREATE TABLE user (id INTEGER PRIMARY KEY, username VARCHAR, password_hash VARCHAR)"))
+            connection.execute(text("INSERT INTO user (username, password_hash) VALUES ('sam@example.com', 'x')"))
+        main.run_migrations(old)
+        main.run_migrations(old)   # running again (every server start) must not fail
+        columns = {column["name"] for column in inspect(old).get_columns("user")}
+        self.assertIn("display_name", columns)
+        with old.connect() as connection:
+            self.assertIsNone(connection.execute(text("SELECT display_name FROM user")).scalar_one())
+
 
 class PageTests(ApiTestCase):
     def test_pages_and_static_files_are_served(self):
@@ -203,7 +221,8 @@ class SettingsTests(ApiTestCase):
     def test_defaults(self):
         headers = self.sign_up()
         self.assertEqual(self.client.get("/api/settings", headers=headers).json(), {
-            "email_notifications": True, "goal_sleep": 8.0, "goal_hr": 60, "goal_score": 75,
+            "display_name": None, "email_notifications": True,
+            "goal_sleep": 8.0, "goal_hr": 60, "goal_score": 75,
         })
 
     def test_changing_one_setting_leaves_the_others(self):
@@ -215,6 +234,47 @@ class SettingsTests(ApiTestCase):
         headers = self.sign_up()
         response = self.client.put("/api/settings", json={"goal_sleep": 20}, headers=headers)
         self.assertEqual(response.status_code, 422)
+
+    def test_display_name_is_saved_tidied_and_kept(self):
+        headers = self.sign_up()
+        settings = self.client.put("/api/settings", json={"display_name": "  Sam \t Lee "}, headers=headers).json()
+        self.assertEqual(settings["display_name"], "Sam Lee")
+        self.assertEqual(settings["goal_hr"], 60)                      # other settings untouched
+        # Changing a different setting later doesn't wipe the name.
+        self.client.put("/api/settings", json={"goal_hr": 55}, headers=headers)
+        self.assertEqual(self.client.get("/api/settings", headers=headers).json()["display_name"], "Sam Lee")
+
+    def test_display_name_can_be_cleared(self):
+        headers = self.sign_up()
+        for empty in ("", "   ", None):
+            with self.subTest(empty=empty):
+                self.client.put("/api/settings", json={"display_name": "Sam"}, headers=headers)
+                settings = self.client.put("/api/settings", json={"display_name": empty}, headers=headers).json()
+                self.assertIsNone(settings["display_name"])
+
+    def test_bad_display_names_are_rejected_and_change_nothing(self):
+        headers = self.sign_up()
+        self.client.put("/api/settings", json={"display_name": "Sam"}, headers=headers)
+        for bad in ("x" * (main.DISPLAY_NAME_MAX + 1), "Sam\u0000", "Sam\u001b[31m"):
+            with self.subTest(bad=bad):
+                response = self.client.put("/api/settings", json={"display_name": bad, "goal_hr": 50},
+                                           headers=headers)
+                self.assertEqual(response.status_code, 400)
+                after = self.client.get("/api/settings", headers=headers).json()
+                self.assertEqual((after["display_name"], after["goal_hr"]), ("Sam", 60))
+
+    def test_names_with_emoji_and_other_scripts_are_fine(self):
+        headers = self.sign_up()
+        for name in ("Zoë", "José María", "\U0001F469\u200d\U0001F4BB Sam", "\u0645\u06cc\u200c\u0631\u0627"):
+            with self.subTest(name=name):
+                settings = self.client.put("/api/settings", json={"display_name": name}, headers=headers).json()
+                self.assertEqual(settings["display_name"], name)
+
+    def test_each_person_has_their_own_display_name(self):
+        sam = self.sign_up("sam@example.com")
+        alex = self.sign_up("alex@example.com")
+        self.client.put("/api/settings", json={"display_name": "Sam"}, headers=sam)
+        self.assertIsNone(self.client.get("/api/settings", headers=alex).json()["display_name"])
 
     def test_insights_use_the_sleep_goal(self):
         headers = self.sign_up()
