@@ -2,6 +2,7 @@ import csv
 import io
 import os
 import secrets
+import unicodedata
 from datetime import date, timedelta
 from typing import Optional
 
@@ -49,6 +50,9 @@ class User(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     username: str = Field(unique=True, index=True)
     password_hash: str
+    # What the app calls you ("Hi, Sam"). Separate from username, which is the
+    # email address you log in with. None until you set one in Settings.
+    display_name: Optional[str] = Field(default=None)
     # ── SETTINGS ─────────────────────────────────────────────────────────────
     email_notifications: bool = Field(default=True)
     # Set to False if the user turns off weekly emails in their settings.
@@ -96,16 +100,22 @@ MIGRATIONS = [
     "ALTER TABLE user ADD COLUMN goal_sleep FLOAT DEFAULT 8.0",
     "ALTER TABLE user ADD COLUMN goal_hr INTEGER DEFAULT 60",
     "ALTER TABLE user ADD COLUMN goal_score INTEGER DEFAULT 75",
+    "ALTER TABLE user ADD COLUMN display_name TEXT",
     # create_all() only builds indexes for new tables, so add this one to old databases.
     "CREATE INDEX IF NOT EXISTS ix_dailylog_user_id ON dailylog (user_id)",
 ]
-with Session(engine) as _s:
-    for statement in MIGRATIONS:
-        try:
-            _s.exec(text(statement))
-            _s.commit()
-        except Exception:
-            _s.rollback()
+
+
+def run_migrations(db_engine) -> None:
+    with Session(db_engine) as session:
+        for statement in MIGRATIONS:
+            try:
+                session.exec(text(statement))
+                session.commit()
+            except Exception:
+                session.rollback()
+
+run_migrations(engine)
 
 
 # ---------------------------------------------------------------------------
@@ -134,6 +144,7 @@ class CheckInCreate(SQLModel):
 class SettingsUpdate(SQLModel):
     # Every field is optional so the page can update one setting at a time.
     email_notifications: Optional[bool] = None
+    display_name: Optional[str] = None   # "" or null clears it; checked by clean_display_name()
     goal_sleep: Optional[float] = Field(default=None, ge=3, le=12)
     goal_hr:    Optional[int]   = Field(default=None, ge=30, le=120)
     goal_score: Optional[int]   = Field(default=None, ge=1, le=100)
@@ -416,8 +427,24 @@ def get_stats():
 
 
 # ── SETTINGS ──────────────────────────────────────────────────────────────────
+DISPLAY_NAME_MAX = 40   # characters; long enough for most full names, short enough for the nav bar
+
+def clean_display_name(value: Optional[str]) -> Optional[str]:
+    """Tidy a display name, or explain what's wrong with it. Empty means "no name"."""
+    if value is None:
+        return None
+    name = " ".join(value.split())   # trims the ends and turns tabs/newlines/double spaces into one space
+    # Cc = control characters such as NUL or ESC. Zero-width joiners (used in emoji and in
+    # Persian or Hindi names) are a different category, so they're allowed.
+    if any(unicodedata.category(ch) == "Cc" for ch in name):
+        raise HTTPException(status_code=400, detail="Display name can't contain hidden control characters.")
+    if len(name) > DISPLAY_NAME_MAX:
+        raise HTTPException(status_code=400, detail=f"Display name must be {DISPLAY_NAME_MAX} characters or fewer.")
+    return name or None
+
 def settings_dict(user: User) -> dict:
     return {
+        "display_name": user.display_name,
         "email_notifications": user.email_notifications,
         "goal_sleep": user.goal_sleep,
         "goal_hr":    user.goal_hr,
@@ -432,9 +459,13 @@ def get_settings(authorization: str = Header(...)):
 @app.put("/api/settings")
 def update_settings(data: SettingsUpdate, authorization: str = Header(...)):
     user = get_current_user(authorization)
+    changes = data.model_dump(exclude_unset=True)
     with Session(engine) as session:
         db_user = session.get(User, user.id)
-        for key, value in data.model_dump(exclude_unset=True).items():
+        # A display name can be cleared, so unlike the other settings, "empty" is a real value.
+        if "display_name" in changes:
+            db_user.display_name = clean_display_name(changes.pop("display_name"))
+        for key, value in changes.items():
             if value is not None:
                 setattr(db_user, key, value)
         session.add(db_user)
