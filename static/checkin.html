@@ -406,6 +406,27 @@
     .insight.pending .insight-text { font-style: italic; }
     .insights-foot { font-size: 0.75rem; color: var(--muted); margin-top: 1rem; }
 
+    /* ── Milestones (streak badges) ── */
+    .milestones-card { margin-bottom: 1.5rem; }
+    .milestone-next { font-size: 0.85rem; color: var(--muted); margin-bottom: 0.85rem; }
+    .milestone-list {
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 0.6rem;
+    }
+    .milestone {
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      padding: 0.6rem 0.75rem;
+      background: var(--soft);
+      color: var(--muted);
+    }
+    .milestone-days { font-weight: 800; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+    .milestone-name { font-size: 0.85rem; font-weight: 600; }
+    .milestone-msg  { font-size: 0.75rem; margin-top: 0.2rem; }
+    .milestone.earned { border: 1px solid transparent; background: var(--good-bg); color: var(--good-text); }
+
     /* ── Notes ── */
     textarea {
       width: 100%;
@@ -666,6 +687,13 @@
       <li class="insight-text">Loading…</li>
     </ul>
     <p class="insights-foot">The badge is the readiness gap between the two groups. These are patterns in your data, not proof of cause.</p>
+  </div>
+
+  <!-- Milestones (streak badges, built in streaks.py) -->
+  <div class="card milestones-card">
+    <p class="card-label">Milestones · days in a row</p>
+    <p class="milestone-next" id="milestone-next">Loading…</p>
+    <ul class="milestone-list" id="milestone-list"></ul>
   </div>
 
   <div class="app-grid">
@@ -1021,6 +1049,35 @@
     });
   }
 
+  // Milestones: badges for days in a row. Sends the local date so "today" is the user's today.
+  async function loadStreaks() {
+    const next = document.getElementById("milestone-next");
+    const list = document.getElementById("milestone-list");
+    const res  = await fetch("/api/streaks?today=" + localISODate(), { headers: { "Authorization": "Bearer " + token } });
+    if (!res.ok) {
+      next.textContent = "Couldn't load milestones right now.";
+      return;
+    }
+    const s = await res.json();
+    const best = `Longest streak: ${s.longest} ${s.longest === 1 ? "day" : "days"}.`;
+    if (s.next) {
+      const n = s.next.days_to_go;
+      next.textContent = `${n} more ${n === 1 ? "day" : "days"} in a row to ${s.next.name}. ${best}`;
+    } else {
+      next.textContent = `Every badge earned. ${best}`;
+    }
+    list.innerHTML = "";
+    s.badges.forEach(b => {
+      const li = document.createElement("li");
+      li.className = b.earned ? "milestone earned" : "milestone";
+      li.innerHTML = `
+        <div class="milestone-days">${b.earned ? "🏅" : "🔒"} ${b.days}</div>
+        <div class="milestone-name">${escapeHtml(b.name)}</div>
+        <div class="milestone-msg">${b.earned ? escapeHtml(b.message) : `Check in ${b.days} days in a row`}</div>`;
+      list.appendChild(li);
+    });
+  }
+
   // Save setting when toggled
   document.getElementById("email-toggle").addEventListener("change", async (e) => {
     await fetch("/api/settings", {
@@ -1149,6 +1206,7 @@
     renderChart(logs);
     renderGoals(logs);
     loadInsights();
+    loadStreaks();
 
     // Stats
     const total = logs.length;

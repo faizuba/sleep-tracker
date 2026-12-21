@@ -16,6 +16,7 @@ from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 from insights import build_insights
 from scoring import compute_score
+from streaks import build_streaks
 
 
 # ---------------------------------------------------------------------------
@@ -381,6 +382,21 @@ def get_insights(authorization: str = Header(...)):
         logs = session.exec(select(DailyLog).where(DailyLog.user_id == user.id)).all()
         rows = [{**log.model_dump(), "readiness_score": compute_score(log)} for log in logs]
     return build_insights(rows, goal_sleep=user.goal_sleep)
+
+
+# ── STREAKS & BADGES ──────────────────────────────────────────────────────────
+# The logic lives in streaks.py. `today` is the browser's local date, so a streak
+# doesn't end at midnight UTC (6 pm in Chicago). Time zones only put it one day
+# either side of the server's date; anything further off is ignored.
+@app.get("/api/streaks")
+def get_streaks(authorization: str = Header(...), today: Optional[date] = Query(None)):
+    user = get_current_user(authorization)
+    server_today = date.today()
+    if today is None or abs((today - server_today).days) > 1:
+        today = server_today
+    with Session(engine) as session:
+        dates = session.exec(select(DailyLog.date).where(DailyLog.user_id == user.id)).all()
+    return build_streaks(list(dates), today)
 
 
 # ── EXPORT CSV ────────────────────────────────────────────────────────────────

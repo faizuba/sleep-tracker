@@ -59,6 +59,7 @@ Routes marked "yes" need the header `Authorization: Bearer <token>`, using the t
 | DELETE | `/api/checkins/{id}` | yes | Delete one of your check-ins |
 | GET | `/api/insights` | yes | Habit comparisons from `insights.py` |
 | GET | `/api/export` | yes | All your check-ins as a CSV file |
+| GET | `/api/streaks?today=YYYY-MM-DD` | yes | Current and longest streak, milestone badges, days to the next one (from `streaks.py`) |
 | GET, PUT | `/api/settings` | yes | Display name, weekly email on/off and your goals |
 | POST | `/api/password` | yes | Change password; signs out your other devices |
 | GET | `/api/stats` | | Number of accounts |
@@ -73,12 +74,14 @@ pip install -r requirements-dev.txt
 python -m unittest discover tests
 ```
 
-- `tests/test_insights.py`, `tests/test_scoring.py` and `tests/test_theme.py` need nothing beyond Python.
+- `tests/test_insights.py`, `tests/test_scoring.py`, `tests/test_streaks.py` and `tests/test_theme.py` need nothing beyond Python.
 - `tests/test_api.py` calls every route through FastAPI's TestClient, each test on its own temporary database. It's skipped if the packages from `requirements-dev.txt` aren't installed.
 
 GitHub Actions runs all of them on every pull request (`.github/workflows/tests.yml`), and the result shows as a check on the PR.
 
 To pick which insights show on the dashboard, edit `SHOWN_INSIGHTS` near the top of `insights.py`.
+To rename the streak badges or rewrite their messages, edit `MILESTONES` near the top of `streaks.py`.
+Badges are earned at 7, 14, 30, 60 and 100 days in a row and stay earned if you later miss a day.
 
 ## Colors and dark mode
 

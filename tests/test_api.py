@@ -217,6 +217,53 @@ class ExportTests(ApiTestCase):
         self.assertEqual(rows[2][notes], "'=1+1")    # a formula is turned into plain text
 
 
+class StreakTests(ApiTestCase):
+    def check_in_days(self, headers, days_ago):
+        for n in days_ago:
+            self.check_in(headers, date=(date.today() - timedelta(days=n)).isoformat())
+
+    def test_needs_to_be_signed_in(self):
+        response = self.client.get("/api/streaks", headers={"Authorization": "Bearer nope"})
+        self.assertEqual(response.status_code, 401)
+
+    def test_new_account_has_no_streak_and_seven_days_to_go(self):
+        body = self.client.get("/api/streaks", headers=self.sign_up()).json()
+        self.assertEqual((body["current"], body["longest"]), (0, 0))
+        self.assertEqual(len(body["badges"]), 5)
+        self.assertEqual(body["next"]["days_to_go"], 7)
+
+    def test_a_week_in_a_row_earns_the_first_badge_for_that_user_only(self):
+        sam = self.sign_up()
+        alex = self.sign_up("alex@example.com")
+        self.check_in_days(sam, range(7))
+        self.check_in_days(alex, range(2))
+
+        body = self.client.get("/api/streaks", headers=sam).json()
+        self.assertEqual(body["current"], 7)
+        self.assertEqual([b["earned"] for b in body["badges"]], [True, False, False, False, False])
+        self.assertEqual(self.client.get("/api/streaks", headers=alex).json()["current"], 2)
+
+    def test_uses_the_browsers_date(self):
+        headers = self.sign_up()
+        self.check_in_days(headers, [1, 2, 3])            # yesterday and the two days before
+        today = date.today()
+        here = self.client.get(f"/api/streaks?today={today.isoformat()}", headers=headers).json()
+        self.assertEqual(here["current"], 3)               # today not logged yet: still counts
+        # Already tomorrow in the browser's time zone: today (server) was missed, so the streak ended.
+        ahead = (today + timedelta(days=1)).isoformat()
+        self.assertEqual(self.client.get(f"/api/streaks?today={ahead}", headers=headers).json()["current"], 0)
+
+    def test_a_date_far_from_the_servers_is_ignored(self):
+        headers = self.sign_up()
+        self.check_in_days(headers, [0, 1])
+        body = self.client.get("/api/streaks?today=2099-01-01", headers=headers).json()
+        self.assertEqual(body["current"], 2)
+
+    def test_a_malformed_date_is_rejected(self):
+        response = self.client.get("/api/streaks?today=yesterday", headers=self.sign_up())
+        self.assertEqual(response.status_code, 422)
+
+
 class SettingsTests(ApiTestCase):
     def test_defaults(self):
         headers = self.sign_up()
