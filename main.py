@@ -129,13 +129,16 @@ class UserCreate(SQLModel):
 
 
 class CheckInCreate(SQLModel):
+    # The same limits as the check-in form. The form's min/max only stop the browser,
+    # so a request from a script or the /docs page would otherwise be saved as-is
+    # (soreness 0 or energy 10 gives a readiness score over 100). FastAPI answers 422.
     date: date
-    resting_hr: int
-    sleep_hours: float
-    soreness: int
-    energy: int
-    mood: int
-    cardio_minutes: int = 0
+    resting_hr: int = Field(ge=30, le=120)         # bpm
+    sleep_hours: float = Field(ge=0, le=24)
+    soreness: int = Field(ge=1, le=5)              # 1 = none, 5 = wrecked
+    energy: int = Field(ge=1, le=5)
+    mood: int = Field(ge=1, le=5)
+    cardio_minutes: int = Field(default=0, ge=0, le=300)
     alcohol_use: bool = False
     naps:        bool = False
     notes: Optional[str] = None

@@ -1325,8 +1325,11 @@
 
     if (!res.ok) {
       if (res.status === 401) { signOutHere(); return; }
-      const err = await res.json();
-      statusEl.textContent = "Error: " + (err.detail || "Could not save.");
+      const err = await res.json().catch(() => ({}));
+      // A 422 (a number outside the limits) has a list as its detail, not a sentence
+      statusEl.textContent = res.status === 422
+        ? "Check the date and numbers: resting HR 30–120 bpm, sleep 0–24 h, cardio 0–300 min, ratings 1–5."
+        : "Error: " + (typeof err.detail === "string" ? err.detail : "Could not save.");
       statusEl.className = "err";
       return;
     }
