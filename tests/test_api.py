@@ -169,6 +169,44 @@ class CheckInTests(ApiTestCase):
         self.assertEqual(len(export.strip().splitlines()), 1)  # just the header row
 
 
+class CheckInLimitTests(ApiTestCase):
+    """The server keeps the form's limits, because a request doesn't have to come from the form."""
+
+    def post(self, headers, **fields):
+        body = {
+            "date": date.today().isoformat(), "resting_hr": 58, "sleep_hours": 7.5,
+            "soreness": 2, "energy": 4, "mood": 3, "cardio_minutes": 30,
+            "alcohol_use": False, "naps": False, **fields,
+        }
+        return self.client.post("/api/checkin", json=body, headers=headers)
+
+    def test_numbers_outside_the_form_limits_are_rejected_and_not_saved(self):
+        headers = self.sign_up()
+        bad_values = [
+            ("resting_hr", 29), ("resting_hr", 121), ("resting_hr", 0),
+            ("sleep_hours", -0.5), ("sleep_hours", 24.5),
+            ("cardio_minutes", -1), ("cardio_minutes", 301),
+            ("soreness", 0), ("soreness", 6),   # soreness 0 used to push readiness past 100
+            ("energy", 0), ("energy", 10),
+            ("mood", 0), ("mood", 6),
+        ]
+        for field, value in bad_values:
+            with self.subTest(field=field, value=value):
+                self.assertEqual(self.post(headers, **{field: value}).status_code, 422)
+        self.assertEqual(self.client.get("/api/checkins", headers=headers).json(), [])
+
+    def test_the_limits_themselves_are_allowed_and_scores_stay_0_to_100(self):
+        headers = self.sign_up()
+        lowest = self.check_in(headers, resting_hr=30, sleep_hours=0, cardio_minutes=0,
+                               soreness=5, energy=1, mood=1)
+        highest = self.check_in(headers, resting_hr=120, sleep_hours=24, cardio_minutes=300,
+                                soreness=1, energy=5, mood=5)
+        scores = {log["id"]: log["readiness_score"]
+                  for log in self.client.get("/api/checkins", headers=headers).json()}
+        self.assertEqual(scores[lowest["id"]], 12)     # only the soreness, energy and mood floors count
+        self.assertEqual(scores[highest["id"]], 100)
+
+
 class DeleteCheckInTests(ApiTestCase):
     def test_delete_removes_only_that_check_in(self):
         headers = self.sign_up()
