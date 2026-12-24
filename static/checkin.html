@@ -291,6 +291,9 @@
     #checkin-status.ok  { color: var(--green); }
     #checkin-status.err { color: var(--red); }
 
+    /* Shown under the date when that day already has a check-in */
+    .date-note { color: var(--muted); font-size: 0.78rem; margin-top: 0.3rem; }
+
     /* ── Chart ── */
     .chart-wrap { position: relative; height: 260px; }
 
@@ -707,6 +710,7 @@
           <div class="field">
             <label for="date">Date</label>
             <input type="date" id="date" required />
+            <p class="date-note" id="date-note" hidden>Already logged. Saving replaces that day's entry.</p>
           </div>
           <div class="field">
             <label for="resting_hr">Resting HR (bpm)</label>
@@ -867,6 +871,13 @@
 
   // Set today's date
   document.getElementById("date").value = localISODate();
+
+  // One check-in per day: if the chosen date is already logged, say that saving replaces it.
+  function updateDateNote() {
+    const chosen = document.getElementById("date").value;
+    document.getElementById("date-note").hidden = !allLogs.some(l => l.date === chosen);
+  }
+  document.getElementById("date").addEventListener("input", updateDateNote);
 
   // Logout
   document.getElementById("logout-btn").addEventListener("click", async () => {
@@ -1203,6 +1214,7 @@
     logs.sort((a, b) => a.date.localeCompare(b.date));
 
     allLogs = logs;
+    updateDateNote();
     renderChart(logs);
     renderGoals(logs);
     loadInsights();
@@ -1334,7 +1346,8 @@
       return;
     }
 
-    statusEl.textContent = "✓ Check-in saved!";
+    const saved = await res.json().catch(() => ({}));
+    statusEl.textContent = saved.updated ? "✓ Updated your check-in for " + payload.date : "✓ Check-in saved!";
     statusEl.className   = "ok";
     document.querySelectorAll(".rating-group button, .habit-group button").forEach(b => b.classList.remove("selected"));
     document.getElementById("notes").value = "";

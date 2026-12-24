@@ -54,7 +54,7 @@ Routes marked "yes" need the header `Authorization: Bearer <token>`, using the t
 | POST | `/api/register` | | Create an account (`username`, `password`) |
 | POST | `/api/login` | | Returns a `token` |
 | POST | `/api/logout` | yes | Ends this session |
-| POST | `/api/checkin` | yes | Save a morning check-in |
+| POST | `/api/checkin` | yes | Save a morning check-in. One per day: saving a date you already logged updates it (`"updated": true`) |
 | GET | `/api/checkins` | yes | Your check-ins, each with its `readiness_score` |
 | DELETE | `/api/checkins/{id}` | yes | Delete one of your check-ins |
 | GET | `/api/insights` | yes | Habit comparisons from `insights.py` |
