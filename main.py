@@ -338,15 +338,29 @@ def logout(authorization: str = Header(...)):
 
 
 # ── CHECK-IN ──────────────────────────────────────────────────────────────────
+# One check-in per day. Saving again for a date you already logged replaces that
+# day's entry (handy for fixing a typo) instead of adding a second one, which
+# would count the same morning twice in insights, the history and the weekly email.
+# "updated" in the reply tells the page which of the two happened.
 @app.post("/api/checkin")
 def create_checkin(data: CheckInCreate, authorization: str = Header(...)):
     user = get_current_user(authorization)
-    log  = DailyLog(**data.dict(), user_id=user.id)
     with Session(engine) as session:
+        log = session.exec(
+            select(DailyLog)
+            .where(DailyLog.user_id == user.id)
+            .where(DailyLog.date == data.date)
+        ).first()
+        updated = log is not None
+        if log is None:
+            log = DailyLog(**data.model_dump(), user_id=user.id)
+        else:
+            for key, value in data.model_dump().items():
+                setattr(log, key, value)
         session.add(log)
         session.commit()
         session.refresh(log)
-        return log
+        return {**log.model_dump(), "updated": updated}
 
 
 # ── GET CHECK-INS ─────────────────────────────────────────────────────────────
