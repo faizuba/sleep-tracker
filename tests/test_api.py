@@ -157,6 +157,36 @@ class CheckInTests(ApiTestCase):
         self.assertEqual(log["readiness_score"], 73)  # worked out in tests/test_scoring.py
         self.assertEqual(log["notes"], "Slept well")
 
+    def test_saving_the_same_day_again_updates_that_day(self):
+        headers = self.sign_up()
+        first = self.check_in(headers, sleep_hours=6)
+        second = self.check_in(headers, sleep_hours=8, notes="Fixed a typo")
+        self.assertFalse(first["updated"])
+        self.assertTrue(second["updated"])
+        self.assertEqual(second["id"], first["id"])          # same row, not a new one
+
+        [log] = self.client.get("/api/checkins", headers=headers).json()
+        self.assertEqual((log["sleep_hours"], log["notes"]), (8, "Fixed a typo"))
+        export = self.client.get("/api/export", headers=headers).text
+        self.assertEqual(len(export.strip().splitlines()), 2)  # header + one day
+
+    def test_different_days_are_separate_check_ins(self):
+        headers = self.sign_up()
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        self.check_in(headers, date=yesterday)
+        today = self.check_in(headers)
+        self.assertFalse(today["updated"])
+        self.assertEqual(len(self.client.get("/api/checkins", headers=headers).json()), 2)
+
+    def test_two_people_can_check_in_on_the_same_day(self):
+        alice = self.sign_up("alice@example.com")
+        bob = self.sign_up("bob@example.com")
+        self.check_in(alice, sleep_hours=6)
+        bobs = self.check_in(bob, sleep_hours=9)
+        self.assertFalse(bobs["updated"])                    # Alice's day doesn't count as Bob's
+        [alices] = self.client.get("/api/checkins", headers=alice).json()
+        self.assertEqual(alices["sleep_hours"], 6)
+
     def test_people_only_see_their_own_check_ins(self):
         alice = self.sign_up("alice@example.com")
         bob = self.sign_up("bob@example.com")
@@ -197,7 +227,8 @@ class CheckInLimitTests(ApiTestCase):
 
     def test_the_limits_themselves_are_allowed_and_scores_stay_0_to_100(self):
         headers = self.sign_up()
-        lowest = self.check_in(headers, resting_hr=30, sleep_hours=0, cardio_minutes=0,
+        yesterday = (date.today() - timedelta(days=1)).isoformat()   # one check-in per day
+        lowest = self.check_in(headers, date=yesterday, resting_hr=30, sleep_hours=0, cardio_minutes=0,
                                soreness=5, energy=1, mood=1)
         highest = self.check_in(headers, resting_hr=120, sleep_hours=24, cardio_minutes=300,
                                 soreness=1, energy=5, mood=5)
