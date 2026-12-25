@@ -11,9 +11,10 @@ import resend
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 
+from accounts import check_new_password, clean_email, normalize_email
 from insights import build_insights
 from scoring import compute_score
 from streaks import build_streaks
@@ -297,27 +298,44 @@ def read_checkin():
     return FileResponse("static/checkin.html")
 
 
+def users_with_email(session: Session, email: str) -> list:
+    """Accounts whose username matches this email, ignoring capitals.
+
+    Older accounts may be stored with capitals ("Sam@Example.com"), so the
+    lowercase comparison happens in the query, not just on what was typed.
+    """
+    return session.exec(select(User).where(func.lower(User.username) == normalize_email(email))).all()
+
+
 # ── REGISTER ─────────────────────────────────────────────────────────────────
+# The rules are in accounts.py, shared with password change.
 @app.post("/api/register")
 def register(data: UserCreate):
+    try:
+        email = clean_email(data.username)
+        check_new_password(data.password)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
     with Session(engine) as session:
-        existing = session.exec(select(User).where(User.username == data.username)).first()
-        if existing:
+        if users_with_email(session, email):
             raise HTTPException(status_code=400, detail="Username already taken.")
-        if len(data.password.encode()) > 72:
-            raise HTTPException(status_code=400, detail="Password must be 72 characters or fewer.")
-        user = User(username=data.username, password_hash=hash_password(data.password))
+        user = User(username=email, password_hash=hash_password(data.password))
         session.add(user)
         session.commit()
         return {"message": "Account created. You can now log in."}
 
 
 # ── LOGIN ─────────────────────────────────────────────────────────────────────
+# Capitals in the email don't matter. No other rules are checked here, so
+# accounts made before accounts.py existed (short password, non-email
+# username) can still log in. If two old accounts differ only in capitals,
+# the password decides which one it is.
 @app.post("/api/login")
 def login(data: UserCreate):
     with Session(engine) as session:
-        user = session.exec(select(User).where(User.username == data.username)).first()
-        if not user or not check_password(data.password, user.password_hash):
+        matches = users_with_email(session, data.username)
+        user = next((u for u in matches if check_password(data.password, u.password_hash)), None)
+        if not user:
             raise HTTPException(status_code=401, detail="Invalid username or password.")
         token = secrets.token_hex(32)
         session.add(UserSession(user_id=user.id, token=token))
@@ -515,10 +533,10 @@ def change_password(data: PasswordChange, authorization: str = Header(...)):
     current_token = authorization.replace("Bearer ", "").strip()
     if not check_password(data.current_password, user.password_hash):
         raise HTTPException(status_code=400, detail="Current password is incorrect.")
-    if len(data.new_password) < 8:
-        raise HTTPException(status_code=400, detail="New password must be at least 8 characters.")
-    if len(data.new_password.encode()) > 72:
-        raise HTTPException(status_code=400, detail="New password must be 72 characters or fewer.")
+    try:
+        check_new_password(data.new_password)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
     if data.new_password == data.current_password:
         raise HTTPException(status_code=400, detail="New password must be different from the current one.")
 
