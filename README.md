@@ -51,8 +51,8 @@ Routes marked "yes" need the header `Authorization: Bearer <token>`, using the t
 |---|---|---|---|
 | GET | `/` | | Landing page |
 | GET | `/checkin` | | Dashboard page |
-| POST | `/api/register` | | Create an account (`username`, `password`) |
-| POST | `/api/login` | | Returns a `token` |
+| POST | `/api/register` | | Create an account (`username`, `password`). The username must be an email (stored lowercase) and the password 8+ characters; the rules are in `accounts.py` |
+| POST | `/api/login` | | Returns a `token`. Capitals in the email don't matter |
 | POST | `/api/logout` | yes | Ends this session |
 | POST | `/api/checkin` | yes | Save a morning check-in. One per day: saving a date you already logged updates it (`"updated": true`) |
 | GET | `/api/checkins` | yes | Your check-ins, each with its `readiness_score` |
@@ -74,7 +74,7 @@ pip install -r requirements-dev.txt
 python -m unittest discover tests
 ```
 
-- `tests/test_insights.py`, `tests/test_scoring.py`, `tests/test_streaks.py` and `tests/test_theme.py` need nothing beyond Python.
+- `tests/test_accounts.py`, `tests/test_insights.py`, `tests/test_scoring.py`, `tests/test_streaks.py` and `tests/test_theme.py` need nothing beyond Python.
 - `tests/test_api.py` calls every route through FastAPI's TestClient, each test on its own temporary database. It's skipped if the packages from `requirements-dev.txt` aren't installed.
 
 GitHub Actions runs all of them on every pull request (`.github/workflows/tests.yml`), and the result shows as a check on the PR.

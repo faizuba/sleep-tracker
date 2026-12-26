@@ -134,6 +134,55 @@ class AccountTests(ApiTestCase):
         # bcrypt only reads 72 bytes. "é" is 2 bytes, so this is 40 characters but 80 bytes.
         self.assertEqual(self.register(password="é" * 40).status_code, 400)
 
+    def test_sign_up_needs_a_real_password(self):
+        # Same 8-character rule as changing your password (accounts.py).
+        for password in ("", "short"):
+            with self.subTest(password=password):
+                response = self.register(password=password)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("at least 8 characters", response.json()["detail"])
+        self.assertEqual(self.login(password="short").status_code, 401)   # nothing was created
+
+    def test_sign_up_needs_an_email_address(self):
+        # The username is where the weekly email goes.
+        for username in ("", "   ", "sam", "sam@example"):
+            with self.subTest(username=username):
+                response = self.register(username=username)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("email address", response.json()["detail"])
+
+    def test_capitals_in_the_email_do_not_matter(self):
+        self.assertEqual(self.register(username="  Sam@Example.COM ").status_code, 200)
+        response = self.login(username="sam@example.com")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["username"], "sam@example.com")   # stored lowercase
+        self.assertEqual(self.login(username="SAM@EXAMPLE.COM").status_code, 200)
+        self.assertEqual(self.register(username="sam@EXAMPLE.com").status_code, 400)  # same account
+
+    def add_old_account(self, username, password):
+        """An account saved before these rules existed, written straight to the database."""
+        with main.Session(main.engine) as session:
+            session.add(main.User(username=username, password_hash=main.hash_password(password)))
+            session.commit()
+
+    def test_accounts_made_before_the_rules_can_still_log_in(self):
+        self.add_old_account("Old@Example.com", "pw")      # capitals and a 2-character password
+        self.add_old_account("faizaan", "also short")      # not an email
+        response = self.login(username="old@example.com", password="pw")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["username"], "Old@Example.com")
+        self.assertEqual(self.login(username="faizaan", password="also short").status_code, 200)
+        self.assertEqual(self.register(username="old@example.com").status_code, 400)  # still taken
+
+    def test_old_accounts_that_differ_only_in_capitals_are_told_apart_by_password(self):
+        self.add_old_account("Twin@Example.com", "first password")
+        self.add_old_account("twin@example.com", "second password")
+        first = self.login(username="twin@example.com", password="first password")
+        second = self.login(username="TWIN@example.com", password="second password")
+        self.assertEqual(first.json()["username"], "Twin@Example.com")
+        self.assertEqual(second.json()["username"], "twin@example.com")
+        self.assertEqual(self.login(username="twin@example.com", password="neither").status_code, 401)
+
     def test_unknown_token_is_rejected(self):
         response = self.client.get("/api/checkins", headers={"Authorization": "Bearer not-a-token"})
         self.assertEqual(response.status_code, 401)

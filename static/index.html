@@ -199,6 +199,12 @@
       font-weight: 600;
     }
 
+    .field-hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 0.35rem;
+    }
+
     #auth-error {
       color: var(--red);
       font-size: 0.85rem;
@@ -828,7 +834,9 @@
         </div>
         <div class="field">
           <label for="auth-password">Password</label>
-          <input type="password" id="auth-password" autocomplete="current-password" required />
+          <input type="password" id="auth-password" autocomplete="current-password" required
+                 aria-describedby="auth-password-hint" />
+          <p class="field-hint" id="auth-password-hint" hidden>At least 8 characters.</p>
         </div>
         <button type="submit" class="btn-primary" id="auth-btn">Log In</button>
         <p id="auth-error"></p>
@@ -1240,6 +1248,16 @@
     document.getElementById("auth-subtitle").textContent = isLogin ? "Log in to your account." : "Pick an email and password.";
     document.getElementById("auth-btn").textContent      = isLogin ? "Log In"             : "Sign Up";
     document.getElementById("auth-switch").textContent   = isLogin ? "Sign up"            : "Log in";
+
+    // Sign-up has a password rule (accounts.py on the server); login doesn't, so
+    // accounts made before the rule existed can still log in with a short password.
+    // minLength lets the browser explain the rule before anything is sent.
+    // autocomplete tells password managers whether to fill a saved password or suggest a new one.
+    const passwordInput = document.getElementById("auth-password");
+    if (isLogin) passwordInput.removeAttribute("minlength");
+    else passwordInput.minLength = 8;
+    passwordInput.autocomplete = isLogin ? "current-password" : "new-password";
+    document.getElementById("auth-password-hint").hidden = isLogin;
   }
 
   document.getElementById("auth-switch").addEventListener("click", () => {
@@ -1258,6 +1276,7 @@
 
     btn.textContent = "Please wait…";
     errorEl.textContent = "";
+    errorEl.style.color = "";   // undo the green from "Account created!", so errors show in red again
 
     try {
       const res  = await fetch(isLogin ? "/api/login" : "/api/register", {
