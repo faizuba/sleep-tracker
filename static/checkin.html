@@ -514,12 +514,23 @@
     .delete-btn:hover, .delete-btn:focus-visible { color: var(--red); border-color: var(--red); }
 
     @media (max-width: 768px) {
-      .app-grid  { grid-template-columns: 1fr; }
-      .form-grid { grid-template-columns: 1fr; }
+      /* minmax(0, 1fr), not 1fr: a plain 1fr column can't get narrower than its widest
+         content (the chart canvas, the date input), so one wide item could push every
+         card past the edge of a small screen. */
+      .app-grid  { grid-template-columns: minmax(0, 1fr); }
+      .form-grid { grid-template-columns: minmax(0, 1fr); }
       .stats-row { grid-template-columns: repeat(2, 1fr); }
       .goals-grid, .settings-grid { grid-template-columns: 1fr; }
       .history-table th:nth-child(n+5):not(:last-child),
       .history-table td:nth-child(n+5):not(:last-child) { display: none; }
+    }
+
+    /* Small phones (320-400px wide): less padding, so the nav buttons and cards fit */
+    @media (max-width: 400px) {
+      .main      { padding: 1.5rem 1rem; }
+      .nav-inner { padding: 0 1rem; }
+      .nav-right { gap: 0.5rem; }
+      .card      { padding: 1.25rem; }
     }
   </style>
 </head>
