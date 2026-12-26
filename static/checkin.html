@@ -468,7 +468,11 @@
     .history-toggle.open .arrow { transform: rotate(180deg); }
     #history-table-wrap { display: none; margin-top: 0.75rem; }
     #history-table-wrap.open { display: block; }
+    /* Scrolls sideways inside the card if the table is wider than the screen, so the
+       delete button can't end up cut off (overflow: hidden used to clip it on small phones) */
+    .history-card { padding: 0; overflow-x: auto; }
     .history-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .history-table td:first-child { white-space: nowrap; }  /* keep "2026-12-25" on one line */
     .history-table th {
       text-align: left;
       padding: 0.5rem 0.75rem;
@@ -514,12 +518,25 @@
     .delete-btn:hover, .delete-btn:focus-visible { color: var(--red); border-color: var(--red); }
 
     @media (max-width: 768px) {
-      .app-grid  { grid-template-columns: 1fr; }
-      .form-grid { grid-template-columns: 1fr; }
+      /* minmax(0, 1fr), not 1fr: a plain 1fr column can't get narrower than its widest
+         content (the chart canvas, the date input), so one wide item could push every
+         card past the edge of a small screen. */
+      .app-grid  { grid-template-columns: minmax(0, 1fr); }
+      .form-grid { grid-template-columns: minmax(0, 1fr); }
       .stats-row { grid-template-columns: repeat(2, 1fr); }
       .goals-grid, .settings-grid { grid-template-columns: 1fr; }
       .history-table th:nth-child(n+5):not(:last-child),
       .history-table td:nth-child(n+5):not(:last-child) { display: none; }
+    }
+
+    /* Small phones (320-400px wide): less padding, so the nav buttons and cards fit */
+    @media (max-width: 400px) {
+      .main      { padding: 1.5rem 1rem; }
+      .nav-inner { padding: 0 1rem; }
+      .nav-right { gap: 0.5rem; }
+      .card      { padding: 1.25rem; }
+      .card.history-card { padding: 0; }
+      .history-table th, .history-table td { padding-left: 0.4rem; padding-right: 0.4rem; }
     }
   </style>
 </head>
@@ -808,7 +825,7 @@
     Past Check-Ins <span class="arrow">▼</span>
   </button>
   <div id="history-table-wrap">
-    <div class="card" style="padding:0;overflow:hidden">
+    <div class="card history-card">
       <table class="history-table" id="history-table">
         <thead>
           <tr>
