@@ -3,7 +3,7 @@ import io
 import os
 import secrets
 import unicodedata
-from datetime import date, timedelta
+from datetime import date
 from typing import Optional
 
 import bcrypt as _bcrypt
@@ -18,6 +18,7 @@ from accounts import check_new_password, clean_email, normalize_email
 from insights import build_insights
 from scoring import compute_score
 from streaks import build_streaks
+from weekly_email import report_days
 
 
 # ---------------------------------------------------------------------------
@@ -564,7 +565,7 @@ def send_weekly_report(secret: str = Query(...)):
     if not cron_secret or secret != cron_secret:
         raise HTTPException(status_code=401, detail="Unauthorized.")
 
-    one_week_ago = date.today() - timedelta(days=7)
+    first_day, last_day = report_days(date.today())   # the 7 days before today
     sent = 0
 
     with Session(engine) as session:
@@ -574,7 +575,8 @@ def send_weekly_report(secret: str = Query(...)):
             logs = session.exec(
                 select(DailyLog)
                 .where(DailyLog.user_id == user.id)
-                .where(DailyLog.date >= one_week_ago)
+                .where(DailyLog.date >= first_day)
+                .where(DailyLog.date <= last_day)
             ).all()
 
             try:

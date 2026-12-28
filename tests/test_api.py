@@ -489,8 +489,9 @@ class WeeklyReportTests(ApiTestCase):
         active = self.sign_up("active@example.com")
         self.sign_up("quiet@example.com")  # no check-ins, so gets the "Quiet week" email
         opted_out = self.sign_up("off@example.com")
-        self.check_in(active)
-        self.check_in(opted_out)
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        self.check_in(active, date=yesterday)
+        self.check_in(opted_out, date=yesterday)
         self.client.put("/api/settings", json={"email_notifications": False}, headers=opted_out)
 
         with mock.patch.dict(os.environ, {"CRON_SECRET": "s3cret"}), \
@@ -502,6 +503,32 @@ class WeeklyReportTests(ApiTestCase):
         self.assertEqual(set(emails), {"active@example.com", "quiet@example.com"})
         self.assertIn("Here's how your week went", emails["active@example.com"])
         self.assertIn("Quiet week", emails["quiet@example.com"])
+
+    def send_to(self, headers):
+        """Run the weekly report and return the one email it sent."""
+        with mock.patch.dict(os.environ, {"CRON_SECRET": "s3cret"}), \
+                mock.patch.object(main.resend.Emails, "send") as send:
+            self.client.post("/api/weekly-report", params={"secret": "s3cret"})
+        self.assertEqual(send.call_count, 1)
+        return send.call_args.args[0]["html"]
+
+    def test_counts_the_7_days_before_today(self):
+        headers = self.sign_up()
+        for days_ago in (8, 7, 4, 1, 0):  # 7, 4 and 1 days ago are in the week
+            self.check_in(headers, date=(date.today() - timedelta(days=days_ago)).isoformat())
+        html = self.send_to(headers)
+        self.assertIn("You checked in 3 of the last 7 days.", html)
+
+    def test_a_full_week_is_7_of_7_not_8(self):
+        headers = self.sign_up()
+        for days_ago in range(0, 9):  # nine mornings in a row, today included
+            self.check_in(headers, date=(date.today() - timedelta(days=days_ago)).isoformat())
+        self.assertIn("You checked in 7 of the last 7 days.", self.send_to(headers))
+
+    def test_only_a_check_in_today_is_a_quiet_week(self):
+        headers = self.sign_up()
+        self.check_in(headers)  # today: it goes in next week's email
+        self.assertIn("Quiet week", self.send_to(headers))
 
 
 if __name__ == "__main__":
