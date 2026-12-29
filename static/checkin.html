@@ -680,7 +680,7 @@
 
   <!-- Goals progress (7-day averages vs your goals) -->
   <div class="card goals-card">
-    <p class="card-label">Goals · last 7 check-ins</p>
+    <p class="card-label">Goals · last 7 days</p>
     <div class="goals-grid">
       <div>
         <div class="goal-top"><span class="goal-name">Sleep</span><span class="goal-value" id="goal-sleep-value">—</span></div>
@@ -864,6 +864,14 @@
     return copy;
   }
 
+  // Check-ins from the last 7 days: today and the 6 days before it. Used for the
+  // "Avg (7 days)" stat and the goals card. Counting days, not the last 7 check-ins,
+  // means a check-in from weeks ago never drags this week's average down.
+  function lastSevenDays(logs, today = new Date()) {
+    const from = localISODate(shiftDays(today, -6)), to = localISODate(today);
+    return logs.filter(l => l.date >= from && l.date <= to);
+  }
+
   function escapeHtml(str) {
     return String(str ?? "").replace(/[&<>"']/g, c => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -1033,9 +1041,10 @@
   }
 
   function renderGoals(logs) {
-    const last7 = logs.slice(-7);
+    const last7 = lastSevenDays(logs);
     if (!last7.length) {
-      ["sleep", "hr", "score"].forEach(k => setGoal(k, "—", 0, false, "Log a check-in to see progress."));
+      const note = logs.length ? "No check-ins in the last 7 days." : "Log a check-in to see progress.";
+      ["sleep", "hr", "score"].forEach(k => setGoal(k, "—", 0, false, note));
       return;
     }
     const avg = f => last7.reduce((s, l) => s + f(l), 0) / last7.length;
@@ -1240,7 +1249,7 @@
     // Stats
     const total = logs.length;
     const best  = total ? Math.round(Math.max(...logs.map(l => l.readiness_score))) : 0;
-    const last7 = logs.slice(-7);
+    const last7 = lastSevenDays(logs);
     const avg7  = last7.length ? Math.round(last7.reduce((s, l) => s + l.readiness_score, 0) / last7.length) : 0;
 
     // Streak: consecutive days ending today, or yesterday if today isn't logged yet
