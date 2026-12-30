@@ -15,6 +15,7 @@ from sqlalchemy import func, text
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 from accounts import check_new_password, clean_email, normalize_email
+from checkins import CLOCK_SLACK_DAYS, check_checkin_date
 from insights import build_insights
 from scoring import compute_score
 from streaks import build_streaks
@@ -263,6 +264,11 @@ def logout(authorization: str = Header(...)):
 @app.post("/api/checkin")
 def create_checkin(data: CheckInCreate, authorization: str = Header(...)):
     user = get_current_user(authorization)
+    # No check-ins for days that haven't happened yet (the rule is in checkins.py).
+    try:
+        check_checkin_date(data.date, date.today())
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
     with Session(engine) as session:
         log = session.exec(
             select(DailyLog)
@@ -327,7 +333,7 @@ def get_insights(authorization: str = Header(...)):
 def get_streaks(authorization: str = Header(...), today: Optional[date] = Query(None)):
     user = get_current_user(authorization)
     server_today = date.today()
-    if today is None or abs((today - server_today).days) > 1:
+    if today is None or abs((today - server_today).days) > CLOCK_SLACK_DAYS:
         today = server_today
     with Session(engine) as session:
         dates = session.exec(select(DailyLog.date).where(DailyLog.user_id == user.id)).all()

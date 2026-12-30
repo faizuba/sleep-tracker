@@ -286,6 +286,29 @@ class CheckInLimitTests(ApiTestCase):
         self.assertEqual(scores[lowest["id"]], 12)     # only the soreness, energy and mood floors count
         self.assertEqual(scores[highest["id"]], 100)
 
+    def test_days_that_havent_happened_yet_are_rejected_and_not_saved(self):
+        headers = self.sign_up()
+        for days_ahead in (2, 30, 365 * 36):              # the last one is a 2062-for-2026 typo
+            with self.subTest(days_ahead=days_ahead):
+                day = (date.today() + timedelta(days=days_ahead)).isoformat()
+                response = self.post(headers, date=day)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()["detail"],
+                                 f"{day} hasn't happened yet. Check in for today or an earlier day.")
+        self.assertEqual(self.client.get("/api/checkins", headers=headers).json(), [])
+
+    def test_tomorrow_is_allowed_for_browsers_ahead_of_the_server(self):
+        headers = self.sign_up()
+        tomorrow = (date.today() + timedelta(days=1)).isoformat()
+        self.assertEqual(self.post(headers, date=tomorrow).status_code, 200)
+
+    def test_a_future_date_needs_sign_in_first(self):
+        far = (date.today() + timedelta(days=30)).isoformat()
+        response = self.client.post("/api/checkin", json={
+            "date": far, "resting_hr": 58, "sleep_hours": 7.5, "soreness": 2, "energy": 4, "mood": 3,
+        }, headers={"Authorization": "Bearer nope"})
+        self.assertEqual(response.status_code, 401)
+
 
 class DeleteCheckInTests(ApiTestCase):
     def test_delete_removes_only_that_check_in(self):
