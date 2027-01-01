@@ -3,7 +3,7 @@ import io
 import os
 import secrets
 import unicodedata
-from datetime import date
+from datetime import date, datetime
 from typing import Optional
 
 import bcrypt as _bcrypt
@@ -18,6 +18,7 @@ from accounts import check_new_password, clean_email, normalize_email
 from checkins import CLOCK_SLACK_DAYS, check_checkin_date
 from insights import build_insights
 from scoring import compute_score
+from sessions import session_expired, utc_now
 from streaks import build_streaks
 from weekly_email import build_email_html, report_days
 
@@ -70,6 +71,9 @@ class UserSession(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="user.id")
     token: str = Field(unique=True, index=True)
+    # When this sign-in started (UTC). It stops working 30 days later (sessions.py).
+    # None for sessions made before this column existed; get_current_user fills it in.
+    created_at: Optional[datetime] = Field(default_factory=utc_now)
 
 
 class DailyLog(SQLModel, table=True):
@@ -105,6 +109,7 @@ MIGRATIONS = [
     "ALTER TABLE user ADD COLUMN goal_hr INTEGER DEFAULT 60",
     "ALTER TABLE user ADD COLUMN goal_score INTEGER DEFAULT 75",
     "ALTER TABLE user ADD COLUMN display_name TEXT",
+    "ALTER TABLE usersession ADD COLUMN created_at DATETIME",
     # create_all() only builds indexes for new tables, so add this one to old databases.
     "CREATE INDEX IF NOT EXISTS ix_dailylog_user_id ON dailylog (user_id)",
 ]
@@ -174,6 +179,17 @@ def get_current_user(authorization: str = Header(...)) -> User:
         ).first()
         if not user_session:
             raise HTTPException(status_code=401, detail="Invalid or expired token.")
+        now = utc_now()
+        if user_session.created_at is None:
+            # Signed in before sessions had a start time: start the 30 days now,
+            # rather than signing everyone out the day this shipped.
+            user_session.created_at = now
+            session.add(user_session)
+            session.commit()
+        elif session_expired(user_session.created_at, now):
+            session.delete(user_session)
+            session.commit()
+            raise HTTPException(status_code=401, detail="Your sign-in has expired. Please log in again.")
         user = session.get(User, user_session.user_id)
         if not user:
             raise HTTPException(status_code=401, detail="User not found.")
