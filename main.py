@@ -71,7 +71,7 @@ class UserSession(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="user.id")
     token: str = Field(unique=True, index=True)
-    # When this sign-in started (UTC). It stops working 30 days later (sessions.py).
+    # When this sign-in started, in UTC. It stops working 30 days later (sessions.py).
     # None for sessions made before this column existed; get_current_user fills it in.
     created_at: Optional[datetime] = Field(default_factory=utc_now)
 

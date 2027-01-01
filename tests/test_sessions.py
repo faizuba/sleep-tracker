@@ -7,13 +7,13 @@ Run from the project folder:
 import os
 import sys
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from sessions import SESSION_DAYS, session_expired, utc_now
+from sessions import SESSION_DAYS, as_utc, session_expired, utc_now
 
-CREATED = datetime(2026, 12, 1, 9, 30)
+CREATED = datetime(2026, 12, 1, 9, 30, tzinfo=timezone.utc)
 
 
 class SessionExpiryTests(unittest.TestCase):
@@ -39,10 +39,23 @@ class SessionExpiryTests(unittest.TestCase):
         # If the server clock is ever moved back, a session looks like it starts in the future.
         self.assertFalse(session_expired(CREATED, CREATED - timedelta(hours=2)))
 
-    def test_utc_now_has_no_time_zone_so_it_compares_with_what_sqlite_gives_back(self):
+    def test_utc_now_is_in_utc_with_the_zone_attached(self):
+        # SQLModel won't save a datetime without a time zone.
         now = utc_now()
-        self.assertIsNone(now.tzinfo)
+        self.assertEqual(now.utcoffset(), timedelta(0))
         self.assertFalse(session_expired(now, utc_now()))
+
+    def test_a_stored_time_that_comes_back_without_a_zone_is_read_as_utc(self):
+        # SQLite can drop the zone. 9:30 with no zone is still 9:30 UTC.
+        naive = datetime(2026, 12, 1, 9, 30)
+        self.assertEqual(as_utc(naive), CREATED)
+        self.assertFalse(session_expired(naive, CREATED + timedelta(days=29)))
+        self.assertTrue(session_expired(naive, CREATED + timedelta(days=30)))
+
+    def test_times_in_other_zones_are_compared_as_the_same_moment(self):
+        chicago = timezone(timedelta(hours=-6))
+        self.assertEqual(as_utc(datetime(2026, 12, 1, 3, 30, tzinfo=chicago)), CREATED)
+        self.assertTrue(session_expired(CREATED, datetime(2026, 12, 31, 3, 30, tzinfo=chicago)))
 
 
 if __name__ == "__main__":

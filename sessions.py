@@ -18,12 +18,25 @@ SESSION_DAYS = 30
 
 
 def utc_now() -> datetime:
-    """The current time in UTC, without a time zone attached.
+    """The current time in UTC, with the time zone attached.
 
-    SQLite has no time zones: it gives back whatever was stored, with the zone
-    dropped. Storing plain UTC everywhere keeps every comparison like for like.
+    SQLModel refuses to save a datetime without a time zone ("naive"), because it
+    can't tell which zone it's in.
     """
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(timezone.utc)
+
+
+def as_utc(moment: datetime) -> datetime:
+    """The same moment with a UTC time zone attached.
+
+    SQLite has no time zones, so a stored time can come back without one. Every
+    time this app saves is UTC, so a time with no zone is read as UTC. Python
+    refuses to subtract a time without a zone from one with a zone, so both sides
+    go through this first.
+    """
+    if moment.tzinfo is None:
+        return moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc)
 
 
 def session_expired(created_at: Optional[datetime], now: datetime) -> bool:
@@ -35,4 +48,4 @@ def session_expired(created_at: Optional[datetime], now: datetime) -> bool:
     """
     if created_at is None:
         return False
-    return now - created_at >= timedelta(days=SESSION_DAYS)
+    return as_utc(now) - as_utc(created_at) >= timedelta(days=SESSION_DAYS)
