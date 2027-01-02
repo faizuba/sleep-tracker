@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from scoring import compute_score
 from weekly_email import DEFAULT_SIGN_OFF, WEEK_DAYS, build_email_html, report_days
 
 SUNDAY = date(2026, 12, 27)
@@ -79,6 +80,24 @@ class EmailTests(unittest.TestCase):
         self.assertLess(toughest, html.index("Thu, Dec 24"), "toughest day shows the 24th")
         self.assertIn("9 h sleep", html)
         self.assertIn("5 h sleep", html)
+
+    def test_one_check_in_is_not_both_best_and_toughest(self):
+        html = build_email_html(person(), [check_in(date(2026, 12, 23), sleep=7.5)], APP_URL)
+        self.assertNotIn("Best day", html)
+        self.assertNotIn("Toughest day", html)
+        self.assertIn("Your one check-in", html)
+        self.assertEqual(html.count("Wed, Dec 23"), 1)
+        self.assertIn("7.5 h sleep", html)
+
+    def test_a_week_of_equal_scores_has_no_best_or_toughest_day(self):
+        # scores.index(max) and scores.index(min) both pick the first day here, so the
+        # old email named Monday as the best day and the toughest day.
+        logs = [check_in(date(2026, 12, 21) + timedelta(days=n)) for n in range(3)]
+        html = build_email_html(person(), logs, APP_URL)
+        self.assertNotIn("Best day", html)
+        self.assertNotIn("Toughest day", html)
+        self.assertIn("Steady week", html)
+        self.assertIn(f"Every check-in scored {compute_score(logs[0])}", html)
 
     def test_days_under_10_have_no_leading_zero(self):
         html = build_email_html(person(), [check_in(date(2026, 12, 5))], APP_URL)

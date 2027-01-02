@@ -81,9 +81,39 @@ def build_email_html(user, logs: list, app_url: str) -> str:
     fmt_day   = lambda d: d.strftime("%a, %b %d").replace(" 0", " ")
 
     # ── WEEKLY EMAIL TEMPLATE ─────────────────────────────────────────────────
-    # Edit the wording below. Variables: avg_score, avg_sleep, avg_hr,
-    # best_log, worst_log, len(logs), user.goal_sleep / goal_hr / goal_score
+    # Edit the wording here and in days_table above. Variables: avg_score, avg_sleep,
+    # avg_hr, best_log, worst_log, len(logs), user.goal_sleep / goal_hr / goal_score
     # ─────────────────────────────────────────────────────────────────────────
+    # Best and toughest day. With one check-in, or a week where every day scored the
+    # same, both would point at the same morning, so show one box instead.
+    if max(scores) == min(scores):
+        if len(logs) == 1:
+            label, line1, line2 = "Your one check-in", fmt_day(logs[0].date), f"Score {scores[0]}, {logs[0].sleep_hours} h sleep"
+        else:
+            label, line1, line2 = "Steady week", f"Every check-in scored {scores[0]}", "No best or toughest day this time"
+        days_table = f"""
+        <tr>
+          <td style="padding:14px;background:#f4f9fd;border-radius:8px">
+            <div style="font-size:12px;color:#1e40af;text-transform:uppercase;letter-spacing:0.06em">{label}</div>
+            <div style="font-weight:700;margin-top:2px">{line1}</div>
+            <div style="font-size:13px;color:#64748b">{line2}</div>
+          </td>
+        </tr>"""
+    else:
+        days_table = f"""
+        <tr>
+          <td style="padding:14px;background:#f0fdf4;border-radius:8px 0 0 8px;width:50%">
+            <div style="font-size:12px;color:#166534;text-transform:uppercase;letter-spacing:0.06em">Best day</div>
+            <div style="font-weight:700;margin-top:2px">{fmt_day(best_log.date)}</div>
+            <div style="font-size:13px;color:#64748b">Score {round(max(scores))}, {best_log.sleep_hours} h sleep</div>
+          </td>
+          <td style="padding:14px;background:#fef2f2;border-radius:0 8px 8px 0;width:50%">
+            <div style="font-size:12px;color:#991b1b;text-transform:uppercase;letter-spacing:0.06em">Toughest day</div>
+            <div style="font-weight:700;margin-top:2px">{fmt_day(worst_log.date)}</div>
+            <div style="font-size:13px;color:#64748b">Score {round(min(scores))}, {worst_log.sleep_hours} h sleep</div>
+          </td>
+        </tr>"""
+
     goals_table = (
         goal_row("Average sleep", f"{avg_sleep} h", avg_sleep >= user.goal_sleep,
                  f"{round(user.goal_sleep - avg_sleep, 1)} h under your {user.goal_sleep} h goal")
@@ -107,19 +137,7 @@ def build_email_html(user, logs: list, app_url: str) -> str:
       <table style="width:100%;border-collapse:collapse;margin-bottom:24px">{goals_table}
       </table>
 
-      <table style="width:100%;border-collapse:collapse;margin-bottom:28px">
-        <tr>
-          <td style="padding:14px;background:#f0fdf4;border-radius:8px 0 0 8px;width:50%">
-            <div style="font-size:12px;color:#166534;text-transform:uppercase;letter-spacing:0.06em">Best day</div>
-            <div style="font-weight:700;margin-top:2px">{fmt_day(best_log.date)}</div>
-            <div style="font-size:13px;color:#64748b">Score {round(max(scores))}, {best_log.sleep_hours} h sleep</div>
-          </td>
-          <td style="padding:14px;background:#fef2f2;border-radius:0 8px 8px 0;width:50%">
-            <div style="font-size:12px;color:#991b1b;text-transform:uppercase;letter-spacing:0.06em">Toughest day</div>
-            <div style="font-weight:700;margin-top:2px">{fmt_day(worst_log.date)}</div>
-            <div style="font-size:13px;color:#64748b">Score {round(min(scores))}, {worst_log.sleep_hours} h sleep</div>
-          </td>
-        </tr>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:28px">{days_table}
       </table>
 
       {button("Open Sleepker &rarr;")}
