@@ -17,7 +17,7 @@ import io
 import os
 import tempfile
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from unittest import mock
 
 try:
@@ -106,6 +106,23 @@ class DatabaseTests(ApiTestCase):
         with old.connect() as connection:
             self.assertIsNone(connection.execute(text("SELECT display_name FROM user")).scalar_one())
 
+    def test_old_database_gets_the_session_created_at_column(self):
+        # A recovery.db made before sign-ins expired: its usersession table has no created_at.
+        from sqlalchemy import inspect, text
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        old = create_engine(f"sqlite:///{folder.name}/old.db")
+        self.addCleanup(old.dispose)
+        with old.begin() as connection:
+            connection.execute(text("CREATE TABLE usersession (id INTEGER PRIMARY KEY, user_id INTEGER, token VARCHAR)"))
+            connection.execute(text("INSERT INTO usersession (user_id, token) VALUES (1, 'abc')"))
+        main.run_migrations(old)
+        main.run_migrations(old)
+        columns = {column["name"] for column in inspect(old).get_columns("usersession")}
+        self.assertIn("created_at", columns)
+        with old.connect() as connection:
+            self.assertIsNone(connection.execute(text("SELECT created_at FROM usersession")).scalar_one())
+
 
 class PageTests(ApiTestCase):
     def test_pages_and_static_files_are_served(self):
@@ -191,6 +208,52 @@ class AccountTests(ApiTestCase):
         headers = self.sign_up()
         self.client.post("/api/logout", headers=headers)
         self.assertEqual(self.client.get("/api/checkins", headers=headers).status_code, 401)
+
+    def test_a_sign_in_works_for_29_days_and_ends_at_30(self):
+        from sessions import utc_now
+        headers = self.sign_up()
+        start = utc_now()
+        with mock.patch.object(main, "utc_now", return_value=start + timedelta(days=29)):
+            self.assertEqual(self.client.get("/api/checkins", headers=headers).status_code, 200)
+        with mock.patch.object(main, "utc_now", return_value=start + timedelta(days=30, minutes=1)):
+            response = self.client.get("/api/checkins", headers=headers)
+        self.assertEqual(response.status_code, 401)
+        self.assertIn("expired", response.json()["detail"])
+        # The expired token is gone from the database, so it stays refused, and logging in again works.
+        from sqlmodel import Session, select
+        with Session(main.engine) as session:
+            self.assertEqual(session.exec(select(main.UserSession)).all(), [])
+        self.assertEqual(self.client.get("/api/checkins", headers=headers).status_code, 401)
+        self.assertEqual(self.login().status_code, 200)
+
+    def test_each_sign_in_has_its_own_30_days(self):
+        from sessions import utc_now
+        from sqlmodel import Session, select
+        first = self.sign_up()
+        second_token = self.login().json()["token"]
+        second = {"Authorization": f"Bearer {second_token}"}
+        start = utc_now()
+        # As if the second device signed in 20 days after the first.
+        with Session(main.engine) as session:
+            row = session.exec(select(main.UserSession).where(main.UserSession.token == second_token)).one()
+            row.created_at = start + timedelta(days=20)
+            session.add(row)
+            session.commit()
+        with mock.patch.object(main, "utc_now", return_value=start + timedelta(days=31)):
+            self.assertEqual(self.client.get("/api/checkins", headers=first).status_code, 401)
+            self.assertEqual(self.client.get("/api/checkins", headers=second).status_code, 200)
+
+    def test_sign_ins_from_before_expiry_existed_start_their_30_days_when_next_used(self):
+        from sqlalchemy import text
+        from sqlmodel import Session, select
+        headers = self.sign_up()
+        with main.engine.begin() as connection:
+            connection.execute(text("UPDATE usersession SET created_at = NULL"))
+        self.assertEqual(self.client.get("/api/checkins", headers=headers).status_code, 200)
+        with Session(main.engine) as session:
+            stamped = session.exec(select(main.UserSession)).one().created_at
+        self.assertIsInstance(stamped, datetime)
+        self.assertEqual(self.client.get("/api/checkins", headers=headers).status_code, 200)
 
     def test_stats_counts_accounts(self):
         self.sign_up("a@example.com")
