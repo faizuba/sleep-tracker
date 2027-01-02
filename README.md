@@ -58,7 +58,7 @@ Routes marked "yes" need the header `Authorization: Bearer <token>`, using the t
 | GET | `/api/checkins` | yes | Your check-ins, each with its `readiness_score` |
 | DELETE | `/api/checkins/{id}` | yes | Delete one of your check-ins |
 | GET | `/api/insights` | yes | Habit comparisons from `insights.py` |
-| GET | `/api/export` | yes | All your check-ins as a CSV file |
+| GET | `/api/export` | yes | All your check-ins as a CSV file. A note that starts like a spreadsheet formula (`=`, `+`, `-`, `@`, a tab or a carriage return) gets an apostrophe in front, so it opens as plain text; the rule is in `export.py` |
 | GET | `/api/streaks?today=YYYY-MM-DD` | yes | Current and longest streak, milestone badges, days to the next one (from `streaks.py`) |
 | GET, PUT | `/api/settings` | yes | Display name, weekly email on/off and your goals |
 | POST | `/api/password` | yes | Change password; signs out your other devices |
