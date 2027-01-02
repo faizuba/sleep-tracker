@@ -16,6 +16,7 @@ from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 from accounts import check_new_password, clean_email, normalize_email
 from checkins import CLOCK_SLACK_DAYS, check_checkin_date
+from export import csv_safe
 from insights import build_insights
 from scoring import compute_score
 from streaks import build_streaks
@@ -346,12 +347,7 @@ EXPORT_COLUMNS = [
     "mood", "cardio_minutes", "alcohol_use", "naps", "notes",
 ]
 
-def csv_safe(value):
-    # Stops spreadsheet apps from running text that starts like a formula.
-    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@"):
-        return "'" + value
-    return value
-
+# Each cell goes through csv_safe (export.py) so a note can't run as a spreadsheet formula.
 @app.get("/api/export")
 def export_checkins(authorization: str = Header(...)):
     user = get_current_user(authorization)
